@@ -74,6 +74,87 @@ describe('LMS-NITT Phase 1 — Zero-Trust Scoped RBAC, Dual-Hatting & Audit Trai
     await prisma.$disconnect();
   });
 
+  it('imports the 2025 catalogue and preserves the demo offerings', async () => {
+    const codes = ['CL','CE','CSE','EE','ECE','ICE','MECH','MME','PROD','ARCH','MA','PH','CH','HSS','SW'];
+    expect(await prisma.department.count({ where: { code: { in: codes } } })).toBe(codes.length);
+    const demos = ['CS301','CS302','CS303','EC301','ME301'];
+    expect(await prisma.course.count({ where: { code: { in: demos }, offerings: { some: {} }, curriculumEntries: { none: {} } } })).toBe(5);
+    expect(await prisma.course.findUnique({ where: { code: 'CSPC51' } })).toMatchObject({ title: 'Computer Architecture', credits: 4 });
+    for (const [code, semester] of [['BTECH-CL',1], ['BTECH-CSE',2]] as const) {
+      const programme = await prisma.programme.findUniqueOrThrow({ where: { code } });
+      const query = { programmeId: programme.id, category: 'GIR', semester, curriculumYear: 2025, search: 'HSIR11' };
+      const search = (params: typeof query) => request(app).get('/api/v1/courses').set('Authorization', 'Bearer ' + admin.token).query(params);
+      const response = await search(query);
+      expect(response.status).toBe(200);
+      expect(response.body.data).toMatchObject([{ code: 'HSIR11', department: { code: 'HSS' }, curriculumEntries: [{ programme: { code }, category: 'GIR', recommendedSemester: semester }] }]);
+      expect((await search({ ...query, semester: 9 })).body.data).toEqual([]);
+      expect((await search({ ...query, category: 'PE' })).body.data).toEqual([]);
+    }
+  });
+  it('filters canonical courses by host and year independently of programme ownership', async () => {
+    const host = await prisma.department.findUniqueOrThrow({where:{code:'HSS'}});
+    const search = (departmentId:string, curriculumYear:number) => request(app).get('/api/v1/courses')
+      .set('Authorization', 'Bearer ' + admin.token)
+      .query({search:'hsir11', departmentId, curriculumYear}).expect(200);
+    const shared = await search(host.id,2025);
+    expect(shared.body.data).toHaveLength(1);
+    expect(shared.body.data[0].curriculumEntries.length).toBeGreaterThan(1);
+    expect((await search(cseDeptId,2025)).body.data).toEqual([]);
+    expect((await search(host.id,2024)).body.data).toEqual([]);
+    const mechanical = await prisma.programmeCurriculumEntry.findMany({
+      where:{programme:{code:'BTECH-MECH'},curriculumYear:2025,course:{code:{in:['CSIR12','SWIR11','MEPC15','HSIR14']}}},
+      select:{course:{select:{code:true}},recommendedSemester:true},
+    });
+    expect(Object.fromEntries(mechanical.map(row=>[row.course.code,row.recommendedSemester])))
+      .toEqual({CSIR12:2,SWIR11:2,MEPC15:3,HSIR14:5});
+  });
+
+  it('links 1,186 canonical courses to the ten 2025 undergraduate programmes', async () => {
+    const programmes = await prisma.programme.findMany({
+      where: { curriculumEntries: { some: { curriculumYear: 2025 } } },
+      select: { code: true, level: true, department: { select: { code: true } } },
+      orderBy: { code: 'asc' },
+    });
+    const departments = ['ARCH', 'CE', 'CL', 'CSE', 'ECE', 'EE', 'ICE', 'MECH', 'MME', 'PROD'];
+    expect(programmes).toEqual(departments.map(code => ({
+      code: code === 'ARCH' ? 'BARCH-ARCH' : 'BTECH-' + code,
+      level: 'UG',
+      department: { code },
+    })));
+    expect(await prisma.programme.count({
+      where: { level: 'UG', department: { code: { in: ['MA', 'PH', 'CH', 'HSS', 'SW'] } } },
+    })).toBe(0);
+    const entries = await prisma.programmeCurriculumEntry.findMany({
+      where: { curriculumYear: 2025 }, select: { courseId: true },
+    });
+    expect(entries).toHaveLength(1306);
+    expect(new Set(entries.map(entry => entry.courseId)).size).toBe(1186);
+    const catalogue = await request(app).get('/api/v1/courses?curriculumYear=2025&limit=20')
+      .set('Authorization', 'Bearer ' + admin.token).expect(200);
+    expect(catalogue.body.meta).toMatchObject({ total: 1186, totalPages: 60 });
+  });
+
+  it('paginates combined host, programme, year, category, semester and search filters', async () => {
+    const programme = await prisma.programme.findUniqueOrThrow({ where: { code: 'BTECH-CSE' } });
+    const pageOf = (page: number) => request(app).get('/api/v1/courses')
+      .set('Authorization', 'Bearer ' + dean.token)
+      .query({
+        departmentId: cseDeptId, programmeId: programme.id, curriculumYear: 2025,
+        category: 'PC', semester: 3, search: 'cspc', page, limit: 3,
+      }).expect(200);
+    const pages = await Promise.all([1, 2, 3].map(pageOf));
+    const expected = [['CSPC31', 'CSPC32', 'CSPC33'], ['CSPC34'], []];
+    pages.forEach(({ body }, index) => {
+      expect(body.meta).toMatchObject({ page: index + 1, limit: 3, total: 4, totalPages: 2 });
+      expect(body.data.map((course: {code: string}) => course.code)).toEqual(expected[index]);
+      for (const course of body.data) {
+        expect(course.curriculumEntries).toMatchObject([{
+          programme: { id: programme.id }, curriculumYear: 2025, category: 'PC', recommendedSemester: 3,
+        }]);
+      }
+    });
+  });
+
   it('rotates refresh cookies and revokes the session on reuse or logout', async () => {
     const login = () => request(app).post('/api/v1/auth/login').send({ email: 'student.cse@nitt.edu', password: 'Nitt@2026' });
     const refresh = (cookie: string) => request(app).post('/api/v1/auth/refresh').set('Cookie', cookie);
@@ -131,6 +212,7 @@ describe('LMS-NITT Phase 1 — Zero-Trust Scoped RBAC, Dual-Hatting & Audit Trai
       expect(roster.body.data[0]._count?.faculty).toBeUndefined();
       const visible = await search();
       expect(visible.status).toBe(200);
+      expect(visible.body.data[0].entityId).toBe(cseDeptId);
       expect(visible.body.data.map((row: { departmentId: string }) => row.departmentId)).toEqual([cseDeptId]);
       expect((await search(eceDeptId)).status).toBe(403);
     } finally {
@@ -334,23 +416,29 @@ describe('LMS-NITT Phase 1 — Zero-Trust Scoped RBAC, Dual-Hatting & Audit Trai
   it('5. Every mutation writes a valid row to audit_logs (with oldValue/newValue)', async () => {
     // 5a. Profile limited edit mutation by student
     const newPhone = '+91-9840099999';
-    const profileRes = await request(app)
-      .patch('/api/v1/profile')
-      .set('Authorization', `Bearer ${studentCse.token}`)
-      .send({ phone: newPhone });
-    expect(profileRes.status).toBe(200);
+    const where = { id: studentCse.userId };
+    const original = await prisma.user.findUniqueOrThrow({ where, select: { phone: true } });
+    try {
+      const profileRes = await request(app)
+        .patch('/api/v1/profile')
+        .set('Authorization', `Bearer ${studentCse.token}`)
+        .send({ phone: newPhone });
+      expect(profileRes.status).toBe(200);
 
-    const profileAudit = await prisma.auditLog.findFirst({
-      where: {
-        actorId: studentCse.userId,
-        action: 'UPDATE_OWN_PROFILE',
-        entityId: studentCse.userId,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-    expect(profileAudit).not.toBeNull();
-    expect(profileAudit?.module).toBe('PROFILE');
-    expect((profileAudit?.newValue as { phone?: string })?.phone).toBe(newPhone);
+      const profileAudit = await prisma.auditLog.findFirst({
+        where: {
+          actorId: studentCse.userId,
+          action: 'UPDATE_OWN_PROFILE',
+          entityId: studentCse.userId,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(profileAudit).not.toBeNull();
+      expect(profileAudit?.module).toBe('PROFILE');
+      expect((profileAudit?.newValue as { phone?: string })?.phone).toBe(newPhone);
+    } finally {
+      await prisma.user.update({ where, data: original });
+    }
 
     // 5b. Admin user creation mutation writes SYSTEM audit log
     const uniqueEmail = `test.faculty.${Date.now()}@nitt.edu`;

@@ -3,11 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #f7f7f2;
+  --bg-canvas: #F8FAFC;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #eef2ee;
-  --border-color: #dbe2dc;
-  --text-primary: #1c3539;
+  --bg-subtle: #F1F5F9;
+  --border-color: #E2E8F0;
+  --text-primary: #0F172A;
   --text-secondary: #475569;
   --text-muted: #64748B;
   --brand-primary: #0F294A;
@@ -16,6 +16,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --bg-canvas: #0B1120;
   --bg-surface: #111827;
   --bg-subtle: #1E293B;
@@ -105,7 +106,7 @@
   .workspace-title {
     font-family: inherit;
     font-weight: 600;
-    font-size: clamp(1.5rem, 2vw, 1.9rem);
+    font-size: 1.5rem;
     line-height: 1.15;
     letter-spacing: -.015em;
   }
@@ -136,7 +137,8 @@
 
 @media screen {
   .metric-strip { border: 1px solid var(--border-color); border-radius: .85rem; overflow: hidden; background: var(--border-color); gap: 1px; }
-  .metric-strip > div { border: 0; border-radius: 0; box-shadow: none; }
+  .metric-strip > div:not(.border-l-4) { border-left-width: 0; }
+  .metric-strip > div { border-block-width: 0; border-right-width: 0; border-radius: 0; box-shadow: none; }
   .report-heading { border-bottom: 1px solid var(--border-color); padding-block: 1.5rem; }
   .audit-register thead th { background: #213f4b; color: white; }
   .audit-register tbody tr:nth-child(even) { background: var(--bg-subtle); }
@@ -147,7 +149,7 @@
 
 /* The sign-in page retains its own typography. Academic records use local system fonts. */
 .institute-portal, [role="dialog"] { font-family: "Segoe UI", Arial, sans-serif; }
-.institute-portal .font-mono, [role="dialog"] .font-mono { font-family: inherit; font-variant-numeric: tabular-nums; }
+.institute-portal .font-mono, [role="dialog"] .font-mono { font-family: "JetBrains Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
 @media screen {
   .workspace .module-switcher { background: transparent; border: 0; border-radius: 0; border-bottom: 1px solid var(--border-color); padding: 0 0 .6rem; }
   .workspace .module-switcher button { border-radius: .25rem; }
@@ -163,3 +165,15 @@
   .student-panels > div:last-child > :first-child { order: -2; }
 }
 .workspace .module-switcher button > svg { display: none; }
+
+@media screen {
+  .workspace, [role="dialog"] { font-variant-numeric: tabular-nums; }
+  .workspace :is(h1,h2,h3), [role="dialog"] :is(h2,h3) { overflow-wrap: anywhere; }
+  :is(.workspace, [role="dialog"]) :is(input,select,textarea) { min-width: 0; max-width: 100%; }
+  .institute-portal :is(a,button,summary):focus-visible,
+  [role="dialog"] :is(a,button,summary):focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+  .institute-portal aside :is(button,a):focus-visible { outline-color: #e1c693; }
+  .course-progress { display: block; width: 100%; height: 6px; border-radius: 3px; overflow: hidden; accent-color: var(--brand-primary); }
+  .course-progress::-webkit-progress-bar { background: var(--bg-subtle); }
+  .course-progress::-webkit-progress-value { background: var(--brand-primary); }
+}

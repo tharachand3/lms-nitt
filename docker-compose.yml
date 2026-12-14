@@ -34,6 +34,7 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET}
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
       SMTP_HOST: ${SMTP_HOST:-}
+      STUDENT_RECORDS_ENABLED: ${STUDENT_RECORDS_ENABLED:-false}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
@@ -44,6 +45,7 @@ services:
       - "127.0.0.1:4000:4000"
     volumes:
       - lms_nitt_materials:/app/storage/materials
+      - ./server/storage/issued-marksheets:/app/storage/issued-marksheets:ro
     command: sh -c "npx prisma migrate deploy && npm start"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/v1/health || exit 1"]

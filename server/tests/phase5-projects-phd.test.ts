@@ -33,6 +33,8 @@ describe('LMS-NITT Phase 5 — Module 5B: Project Reviews & Ph.D. Evaluations', 
   let phd2StudentId: string;
 
   const createdReviewIds: string[] = [];
+  let originalViva: import('@prisma/client').PhdEvaluation;
+  let originalNotifications: string[];
 
   beforeAll(async () => {
     admin = await loginAs('admin@nitt.edu');
@@ -57,6 +59,13 @@ describe('LMS-NITT Phase 5 — Module 5B: Project Reviews & Ph.D. Evaluations', 
     review2Id = project.reviews[1].id;
     phd1StudentId = p1Prof.id;
     phd2StudentId = p2Prof.id;
+    originalViva = await prisma.phdEvaluation.findUniqueOrThrow({
+      where: { studentId_evaluationType: { studentId: phd1StudentId, evaluationType: 'COMPREHENSIVE_VIVA' } },
+    });
+    const notices = await prisma.notification.findMany({
+      where: { entityId: originalViva.id }, select: { id: true },
+    });
+    originalNotifications = notices.map(n => n.id);
   });
 
   afterAll(async () => {
@@ -68,17 +77,17 @@ describe('LMS-NITT Phase 5 — Module 5B: Project Reviews & Ph.D. Evaluations', 
         where: { id: { in: createdReviewIds } },
       });
     }
-    // Restore phd1 COMPREHENSIVE_VIVA to PENDING / unpublished
-    await prisma.phdEvaluation.updateMany({
-      where: { studentId: phd1StudentId, evaluationType: 'COMPREHENSIVE_VIVA' },
-      data: {
-        outcome: 'PENDING',
-        remarks: null,
-        evaluationDate: null,
-        recordedById: null,
-        isPublished: false,
-      },
-    });
+    if (originalViva && originalNotifications) {
+      const { id, outcome, remarks, evaluationDate, recordedById, isPublished, updatedAt } = originalViva;
+      await prisma.$transaction([
+        prisma.phdEvaluation.update({
+          where: { id }, data: { outcome, remarks, evaluationDate, recordedById, isPublished, updatedAt },
+        }),
+        prisma.notification.deleteMany({
+          where: { entityId: id, userId: phd1.userId, id: { notIn: originalNotifications } },
+        }),
+      ]);
+    }
     await prisma.$disconnect();
   });
 
@@ -126,6 +135,26 @@ describe('LMS-NITT Phase 5 — Module 5B: Project Reviews & Ph.D. Evaluations', 
       .set('Authorization', `Bearer ${studentCse.token}`)
       .send({ marks: 50, remarks: 'Self grade attempt', publish: true });
     expect(gradeAttempt.status).toBe(403);
+  });
+
+  it('rejects supervisors without an active academic appointment on creation and update', async () => {
+    const project = await prisma.project.findUniqueOrThrow({where:{id:projectId},include:{student:true}});
+    const key = crypto.randomUUID();
+    const staff = await prisma.user.create({data:{
+      fullName:'Supervisor fixture', email:key+'@nitt.edu', passwordHash:'disabled',
+      facultyProfile:{create:{employeeCode:key,designation:'Faculty',departmentId:project.student.departmentId}},
+    },include:{facultyProfile:true}});
+    try {
+      const supervisorId = staff.facultyProfile!.id;
+      const token = 'Bearer '+dean.token;
+      await request(app).post('/api/v1/projects').set('Authorization',token)
+        .send({studentId:project.studentId,supervisorId,title:'Supervisor check',academicTerm:'Test'}).expect(404);
+      await request(app).patch('/api/v1/projects/'+projectId).set('Authorization',token)
+        .send({supervisorId}).expect(404);
+      expect((await prisma.project.findUniqueOrThrow({where:{id:projectId}})).supervisorId).toBe(project.supervisorId);
+    } finally {
+      await prisma.user.delete({where:{id:staff.id}});
+    }
   });
 
   it('2. HOD schedules CSE project review; supervisor/panel FACULTY enters & publishes results (with notification + audit log); non-panel user gets 403', async () => {

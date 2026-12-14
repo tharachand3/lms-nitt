@@ -137,10 +137,7 @@ router.get(
   async (req: Request, res: Response, next) => {
     try {
       const { page, limit, skip, search } = parsePagination(req);
-      const roleFilter =
-        typeof req.query.role === 'string' && req.query.role
-          ? (req.query.role as RoleCode)
-          : undefined;
+      const roleFilter = z.nativeEnum(RoleCode).optional().parse(req.query.role);
       const isActiveParam =
         typeof req.query.isActive === 'string' ? req.query.isActive : undefined;
 
@@ -189,6 +186,8 @@ router.get(
 );
 
 const VALID_SCOPES_BY_ROLE: Record<RoleCode, ScopeType[]> = {
+  DIRECTOR: [],
+  REGISTRAR: [],
   ADMIN: [ScopeType.INSTITUTE],
   DEAN_ACADEMICS: [ScopeType.INSTITUTE],
   HOD: [ScopeType.DEPARTMENT, ScopeType.INSTITUTE],
@@ -236,7 +235,7 @@ async function validateRoleScope(
     const off = await tx.courseOffering.findUnique({ where: { id: rawScopeId }, select: { id: true } });
     if (!off) throw new AppError(404, 'SCOPE_NOT_FOUND', 'Target course offering does not exist.');
   } else if (scopeType === ScopeType.PHD_COMMITTEE) {
-    const phd = await tx.studentProfile.findUnique({ where: { id: rawScopeId }, select: { id: true } });
+    const phd = await tx.studentProfile.findFirst({ where: { id: rawScopeId, programme: { level: 'PHD' } }, select: { id: true } });
     if (!phd) throw new AppError(404, 'SCOPE_NOT_FOUND', 'Target Ph.D. scholar does not exist.');
   } else if (scopeType === ScopeType.PROJECT_PANEL) {
     const proj = await tx.project.findUnique({ where: { id: rawScopeId }, select: { id: true } });
@@ -646,29 +645,29 @@ async function handleRevokeRole(req: Request, res: Response): Promise<void> {
     ...(paramAssignmentId ? { assignmentId: paramAssignmentId } : {}),
   });
 
-  const existing = parsed.assignmentId
-    ? await prisma.userRoleAssignment.findFirst({
-        where: { id: parsed.assignmentId, userId, isActive: true },
-        include: { role: true },
-      })
-    : await prisma.userRoleAssignment.findFirst({
-        where: {
-          userId,
-          isActive: true,
-          ...(parsed.roleCode ? { role: { code: parsed.roleCode } } : {}),
-          ...(parsed.scopeType ? { scopeType: parsed.scopeType } : {}),
-          ...(parsed.scopeId !== undefined ? { scopeId: parsed.scopeId } : {}),
-        },
-        include: { role: true },
-      });
-
-  if (!existing) {
-    throw new AppError(404, 'ROLE_ASSIGNMENT_NOT_FOUND', 'Active role assignment not found.');
-  }
-
   const revoked = await prisma.$transaction(async (tx) => {
+    const existing = parsed.assignmentId
+      ? await tx.userRoleAssignment.findFirst({
+          where: { id: parsed.assignmentId, userId, isActive: true },
+          include: { role: true },
+        })
+      : await tx.userRoleAssignment.findFirst({
+          where: {
+            userId,
+            isActive: true,
+            ...(parsed.roleCode ? { role: { code: parsed.roleCode } } : {}),
+            ...(parsed.scopeType ? { scopeType: parsed.scopeType } : {}),
+            ...(parsed.scopeId !== undefined ? { scopeId: parsed.scopeId } : {}),
+          },
+          include: { role: true },
+        });
+
+    if (!existing) {
+      throw new AppError(404, 'ROLE_ASSIGNMENT_NOT_FOUND', 'Active role assignment not found.');
+    }
+
     const revoked = await tx.userRoleAssignment.update({
-      where: { id: existing.id },
+      where: { id: existing.id, isActive: true, revokedAt: null },
       data: { isActive: false, revokedAt: new Date() },
       include: { role: { select: { id: true, code: true, name: true } } },
     });
@@ -687,7 +686,7 @@ async function handleRevokeRole(req: Request, res: Response): Promise<void> {
     return revoked;
   });
 
-  sendSuccess(res, { revokedAt: new Date(), assignment: revoked });
+  sendSuccess(res, { revokedAt: revoked.revokedAt, assignment: revoked });
 }
 
 router.delete(

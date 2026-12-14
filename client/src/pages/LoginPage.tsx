@@ -18,6 +18,8 @@ import { ApiClientError, apiRequest } from '@/lib/api';
 const SHOW_DEV_ACCOUNTS = import.meta.env.DEV && import.meta.env.VITE_SHOW_DEV_ACCOUNTS === 'true';
 
 const DEMO_ACCOUNTS = [
+  { email: 'director.demo@nitt.edu', role: 'Director' },
+  { email: 'registrar.demo@nitt.edu', role: 'Registrar' },
   { email: 'admin@nitt.edu', role: 'System Administrator' },
   { email: 'dean.acad@nitt.edu', role: 'Dean (Academics)' },
   { email: 'hod.cse@nitt.edu', role: 'HoD CSE · Faculty · Ph.D. Committee' },

@@ -19,6 +19,7 @@ ENV NODE_ENV=production
 COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/prisma/schema.prisma ./prisma/schema.prisma
+COPY --from=builder /app/prisma/data ./prisma/data
 COPY --from=builder /app/prisma/migrations ./prisma/migrations
 COPY --from=builder /app/dist ./dist
 RUN mkdir -p /app/storage/materials && chown -R node:node /app/storage

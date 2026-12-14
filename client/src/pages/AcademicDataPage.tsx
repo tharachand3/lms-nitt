@@ -39,7 +39,7 @@ interface DirectoryFacultyOption {
   department: { id: string; code: string; name: string };
 }
 
-type TabKey = 'departments' | 'programmes' | 'terms' | 'courses' | 'enrolments';
+type TabKey = 'departments' | 'programmes' | 'terms' | 'catalogue' | 'courses' | 'enrolments';
 
 export function AcademicDataPage() {
   const { hasPermission } = useAuth();
@@ -86,9 +86,19 @@ export function AcademicDataPage() {
     queryFn: () => fetchAllPages<Semester>('/semesters'),
   });
 
-  const { data: allCourses } = useQuery({
-    queryKey: ['courses-lookup'],
-    queryFn: () => fetchAllPages<Course>('/courses'),
+  const [catalogueFilters, setCatalogueFilters] = useState({ departmentId: '', programmeId: '', curriculumYear: '', category: '', semester: '' });
+  const catalogueParams = new URLSearchParams({ page: String(page), limit: '20', search });
+  for (const [key,value] of Object.entries(catalogueFilters)) {
+    if (value) catalogueParams.set(key,value);
+  }
+  const catalogue = useQuery({
+    queryKey: ['course-catalogue', catalogueParams.toString()],
+    enabled: tab === 'catalogue',
+    queryFn: () => apiRequest<Course[]>('/courses?' + catalogueParams),
+  });
+  const programmeOptions = useQuery({
+    queryKey: ['catalogue-programmes'], enabled: tab === 'catalogue',
+    queryFn: () => fetchAllPages<Programme>('/programmes'),
   });
 
   const { data: allOfferings } = useQuery({
@@ -210,6 +220,16 @@ export function AcademicDataPage() {
     editing: CourseOffering | null;
   }>({ open: false, editing: null });
   const [offCourseId, setOffCourseId] = useState('');
+  const [offCourseSearch, setOffCourseSearch] = useState('');
+  const [offDepartment, setOffDepartment] = useState('');
+  const {data: allCourses, isLoading: findingCourses, isError: lookupFailed, refetch: retryLookup} = useQuery({
+    queryKey: ['courses-lookup', offDepartment, offCourseSearch],
+    enabled: offeringModal.open && !offeringModal.editing,
+    queryFn: async () => (await apiRequest<Course[]>('/courses?' + new URLSearchParams({
+      limit: '40', search: offCourseSearch, departmentId: offDepartment,
+    }))).data,
+  });
+
   const [offSemId, setOffSemId] = useState('');
   const [offSection, setOffSection] = useState('A');
   const [offBatch, setOffBatch] = useState('');
@@ -397,6 +417,7 @@ export function AcademicDataPage() {
       return apiRequest('/courses', { method: 'POST', body: JSON.stringify(payload) });
     },
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['course-catalogue'] });
       qc.invalidateQueries({ queryKey: ['courses-lookup'] });
       qc.invalidateQueries({ queryKey: ['course-offerings'] });
       setCourseModal({ open: false, editing: null });
@@ -526,7 +547,8 @@ export function AcademicDataPage() {
           { key: 'departments' as const, label: 'Departments', icon: Building2 },
           { key: 'programmes' as const, label: 'Programmes', icon: GraduationCap },
           { key: 'terms' as const, label: 'Years & Semesters', icon: Calendar },
-          { key: 'courses' as const, label: 'Courses & Offerings', icon: BookOpen },
+          { key: 'catalogue' as const, label: 'Course catalogue', icon: BookOpen },
+          { key: 'courses' as const, label: 'Course offerings', icon: BookOpen },
           { key: 'enrolments' as const, label: 'Enrolments', icon: UserPlus },
         ].map((item) => {
           const Icon = item.icon;
@@ -559,7 +581,8 @@ export function AcademicDataPage() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                placeholder={`Filter ${tab}...`}
+                aria-label={tab === 'catalogue' ? 'Search catalogue' : `Filter ${tab}`}
+                placeholder={tab === 'catalogue' ? 'Search by course code or title' : `Filter ${tab}…`}
                 className="pl-8"
               />
             </div>
@@ -655,7 +678,9 @@ export function AcademicDataPage() {
                 <Button
                   size="sm"
                   onClick={() => {
-                    setOffCourseId(allCourses?.[0]?.id ?? '');
+                    setOffCourseId('');
+                    setOffCourseSearch('');
+                    setOffDepartment('');
                     setOffSemId(allSemesters?.[0]?.id ?? '');
                     setOffSection('A');
                     setOffBatch('');
@@ -975,6 +1000,83 @@ export function AcademicDataPage() {
           )}
 
           {/* COURSES & OFFERINGS TABLE */}
+          {tab === 'catalogue' && (
+            <>
+              <div className="grid gap-3 border-b border-border bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.6fr_1.2fr_1fr_1fr_1fr]">
+                {([
+                  ['departmentId','Host department', (allDepts ?? []).map(d => [d.id,d.name])],
+                  ['programmeId','Programme', (programmeOptions.data ?? []).map(p => [p.id,p.code])],
+                  ['curriculumYear','Curriculum year', [['2025','2025']]],
+                  ['category','Category', 'GIR PC PE OE ELR MI HO OC BS_AE PAECC SEC'.split(' ').map(c => [c,c])],
+                  ['semester','Semester', Array.from({length:10},(_,i) => [String(i+1),String(i+1)])],
+                ] as const).map(([key,label,options]) => (
+                  <label key={key} className="grid min-w-0 gap-1.5 text-xs font-semibold text-text-secondary">{label}
+                    <SelectInput value={catalogueFilters[key]} onChange={e => {
+                      setCatalogueFilters(previous => ({...previous,[key]:e.target.value})); setPage(1);
+                    }}>
+                      <option value="">All</option>
+                      {options.map(([value,name]) => <option key={value} value={value}>{name}</option>)}
+                    </SelectInput>
+                  </label>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
+                <div>
+                  <h3 className="text-sm font-semibold" aria-live="polite">
+                    {catalogue.data?.meta ? `${catalogue.data.meta.total.toLocaleString('en-IN')} ${catalogue.data.meta.total === 1 ? 'course' : 'courses'}` : 'Course catalogue'}
+                  </h3>
+                  <p className="mt-1 text-xs text-text-secondary">For classes running this term, see Course offerings.</p>
+                </div>
+                {(search || Object.values(catalogueFilters).some(Boolean)) && (
+                  <Button size="sm" variant="outline" onClick={() => {
+                    setCatalogueFilters({ departmentId: '', programmeId: '', curriculumYear: '', category: '', semester: '' });
+                    setSearch('');
+                    setPage(1);
+                  }}>Clear filters</Button>
+                )}
+              </div>
+              {catalogue.isLoading ? <TableSkeleton rows={4} cols={3} /> : catalogue.isError ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 p-5" role="alert">
+                  <span>Could not load the course catalogue.</span>
+                  <Button variant="outline" onClick={() => catalogue.refetch()}>Retry</Button>
+                </div>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {catalogue.data?.data.map(c => {
+                    const entries = c.curriculumEntries ?? [];
+                    const placements = entries.map(entry => (
+                      <div key={entry.programme.id + entry.curriculumYear} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-xs text-text-secondary">
+                        <span className="font-semibold text-text-primary">{entry.programme.code}</span>
+                        <span>{entry.curriculumYear}</span>
+                        <Badge>{entry.category}</Badge>
+                        {entry.recommendedSemester && <span>Semester {entry.recommendedSemester}</span>}
+                        {entry.prerequisites && <span className="break-words">Prerequisites: {entry.prerequisites}</span>}
+                      </div>
+                    ));
+                    return (
+                      <li key={c.id} className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-2 px-4 py-4 sm:grid-cols-[6rem_1fr_auto] sm:px-5">
+                        <span className="font-mono text-sm font-semibold text-[color:var(--brand-primary)]">{c.code}</span>
+                        <div className="col-span-2 min-w-0 break-words sm:col-span-1">
+                          <h4 className="text-sm font-semibold">{c.title}</h4>
+                          <p className="mb-1 mt-1 text-xs text-text-secondary">{c.department?.name}</p>
+                          {entries.length > 1 ? (
+                            <details className="mt-2">
+                              <summary className="cursor-pointer text-xs font-semibold text-[color:var(--brand-primary)]">{entries.length} programme entries</summary>
+                              <div className="mt-2 divide-y divide-border border-l-2 border-[#b29559] pl-3">{placements}</div>
+                            </details>
+                          ) : placements}
+                        </div>
+                        <span className="col-start-2 row-start-1 text-sm font-medium sm:col-start-3">{c.credits} {c.credits === 1 ? 'credit' : 'credits'}</span>
+                      </li>
+                    );
+                  })}
+                  {!catalogue.data?.data.length && <li className="p-8 text-center text-sm text-text-secondary">No matching courses. Try a shorter title or clear the filters.</li>}
+                </ul>
+              )}
+              <PaginationBar meta={catalogue.data?.meta ?? null} onPageChange={setPage}/>
+            </>
+          )}
+
           {tab === 'courses' && (
             <>
               {offeringsQuery.isLoading ? (
@@ -1533,13 +1635,28 @@ export function AcademicDataPage() {
             {!offeringModal.editing && (
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Course</label>
-                <SelectInput value={offCourseId} onChange={(e) => setOffCourseId(e.target.value)}>
+                <SelectInput aria-label="Offering course department" value={offDepartment} onChange={e => {setOffDepartment(e.target.value); setOffCourseId('');}}>
+                  <option value="">All host departments</option>
+                  {allDepts?.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </SelectInput>
+                <Input aria-label="Find course" placeholder="Search course code or title" value={offCourseSearch} onChange={e => {setOffCourseSearch(e.target.value); setOffCourseId('');}} />
+                {lookupFailed && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  Course search failed.
+                  <Button type="button" size="sm" variant="outline" onClick={() => retryLookup()}>Retry</Button>
+                </div>}
+                <SelectInput aria-label="Select course" required value={offCourseId} onChange={(e) => setOffCourseId(e.target.value)}>
+                  <option value="">{findingCourses ? 'Searching…' : allCourses?.length === 0 ? 'No matches — change the search' : 'Select a course'}</option>
                   {allCourses?.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.code} — {c.title}
                     </option>
                   ))}
                 </SelectInput>
+                {offCourseId ? (
+                  <p className="break-words text-sm text-text-secondary">{allCourses?.find(c => c.id === offCourseId)?.title}</p>
+                ) : allCourses?.length === 40 && (
+                  <p className="text-xs text-text-secondary">Showing the first 40 matches. Refine your search to find another course.</p>
+                )}
               </div>
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

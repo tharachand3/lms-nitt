@@ -39,6 +39,8 @@ describe('LMS-NITT Phase 3 — Module 4: Timetable Management & Conflict Engine'
   const createdDraftIds: string[] = [];
   const createdChangeRequestIds: string[] = [];
 
+  let restoreSchedule: (() => Promise<unknown>) | undefined;
+
   beforeAll(async () => {
     admin = await loginAs('admin@nitt.edu');
     dean = await loginAs('dean.acad@nitt.edu');
@@ -85,9 +87,15 @@ describe('LMS-NITT Phase 3 — Module 4: Timetable Management & Conflict Engine'
     lhc101Id = lhc101.id;
     lhc102Id = lhc102.id;
     publishedCseDraftId = pubDraft.id;
+    const { status, withdrawnAt, withdrawnById, withdrawalReason } = pubDraft;
+    restoreSchedule = () => prisma.timetableDraft.update({
+      where: { id: publishedCseDraftId },
+      data: { status, withdrawnAt, withdrawnById, withdrawalReason },
+    });
   });
 
   afterAll(async () => {
+    await restoreSchedule?.();
     // Restore hod_timetable_proposal_enabled = true
     await request(app)
       .patch('/api/v1/settings/hod_timetable_proposal_enabled')
@@ -470,7 +478,8 @@ describe('LMS-NITT Phase 3 — Module 4: Timetable Management & Conflict Engine'
     expect(deanWithdrawRes.status).toBe(200);
     expect(deanWithdrawRes.body.data.status).toBe('WITHDRAWN');
     // Restore the published seed consumed by the student and report suites.
-    await prisma.timetableDraft.update({ where: { id: publishedCseDraftId }, data: { status: 'PUBLISHED' } });
+    await restoreSchedule?.();
+    restoreSchedule = undefined;
   });
 
   it('5. STUDENT sees only enrolled published slots, exports CSV and .ics, submits change request, and gets 403 on reviewing requests or viewing drafts', async () => {

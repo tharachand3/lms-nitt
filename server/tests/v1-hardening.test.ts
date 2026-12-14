@@ -391,17 +391,27 @@ describe('LMS-NITT v1 Hardening — Auth Reset, RBAC Scopes, Privacy, Concurrenc
     });
     expect(clearedRow).toBeNull();
 
-    // Seeded CT1 mark already has an open REQUESTED correction -> second pending request gets 409
-    const dupCorr = await request(app)
-      .post('/api/v1/assessments/corrections')
-      .set('Authorization', `Bearer ${studentCse.token}`)
-      .send({
-        studentMarkId: cs301PublishedMarkId,
-        requestedMarks: 19,
-        reason: 'Duplicate pending correction test',
-      });
-    expect(dupCorr.status).toBe(409);
-    expect(dupCorr.body.error.code).toBe('PENDING_CORRECTION_EXISTS');
+    const pending = await prisma.markCorrectionRequest.findFirst({ where: {
+      studentMarkId: cs301PublishedMarkId, status: { in: ['REQUESTED', 'HOD_REVIEWED'] },
+    } });
+    const fixture = pending ? null : await prisma.markCorrectionRequest.create({ data: {
+      studentMarkId: cs301PublishedMarkId, requestedById: studentCse.userId,
+      requestedMarks: 19, reason: 'Pending correction fixture',
+    } });
+    try {
+      const dupCorr = await request(app)
+        .post('/api/v1/assessments/corrections')
+        .set('Authorization', `Bearer ${studentCse.token}`)
+        .send({
+          studentMarkId: cs301PublishedMarkId,
+          requestedMarks: 19,
+          reason: 'Duplicate pending correction test',
+        });
+      expect(dupCorr.status).toBe(409);
+      expect(dupCorr.body.error.code).toBe('PENDING_CORRECTION_EXISTS');
+    } finally {
+      if (fixture) await prisma.markCorrectionRequest.delete({ where: { id: fixture.id } });
+    }
   });
 
   it('6. Projects panel updates, Ph.D. committee add/remove syncs roles, and REVISED published evaluations allow re-evaluation', async () => {
@@ -472,6 +482,18 @@ describe('LMS-NITT v1 Hardening — Auth Reset, RBAC Scopes, Privacy, Concurrenc
       .send({ facultyId: commFacId, committeeRole: 'CHAIR' });
     expect(addCommRes.status).toBe(201);
     tempCommitteeId = addCommRes.body.data.id;
+
+    // Updating an existing committee seat must not duplicate the academic assignment.
+    for (const committeeRole of ['CO_GUIDE', 'ALLIED_DEPT_MEMBER', 'EXTERNAL_MEMBER', 'CHAIRPERSON']) {
+      const changed = await request(app)
+        .post(`/api/v1/phd/scholars/${phd2StudentId}/committee`)
+        .set('Authorization', `Bearer ${dean.token}`)
+        .send({ facultyId: commFacId, committeeRole }).expect(201);
+      expect(changed.body.data).toMatchObject({ id: tempCommitteeId, committeeRole });
+    }
+    expect(await prisma.userRoleAssignment.count({
+      where: { userId: commUser.id, scopeType: 'PHD_COMMITTEE', scopeId: phd2StudentId, isActive: true },
+    })).toBe(1);
 
     // Newly added committee member can record published REVISED evaluation
     const revRes = await request(app)

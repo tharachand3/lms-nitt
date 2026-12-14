@@ -109,6 +109,8 @@ export function canAccessAcademics(perms: ReadonlySet<string> | string[]): boole
 }
 
 const ROLE_LABELS: Record<RoleCode, string> = {
+  DIRECTOR: 'Director',
+  REGISTRAR: 'Registrar',
   ADMIN: 'System Administrator',
   DEAN_ACADEMICS: 'Dean (Academics)',
   HOD: 'Head of Department',
@@ -133,6 +135,8 @@ export function formatRolePill(assignment: RoleAssignment): string {
       return `HoD · ${shortScope}`;
     case 'FACULTY':
       return `Faculty · ${shortScope}`;
+    case 'DIRECTOR': return 'Director';
+    case 'REGISTRAR': return 'Registrar';
     case 'DEAN_ACADEMICS':
       return 'Dean (Academics)';
     case 'ADMIN':
@@ -155,6 +159,8 @@ export function formatAppointmentSubtitle(assignment: RoleAssignment | null): st
       return `Head of Department · ${detail}`;
     case 'FACULTY':
       return `Faculty · ${assignment.scopeLabel}`;
+    case 'DIRECTOR': return 'Director';
+    case 'REGISTRAR': return 'Registrar';
     case 'DEAN_ACADEMICS':
       return 'Dean (Academics) · NIT Tiruchirappalli';
     case 'ADMIN':
@@ -423,7 +429,7 @@ export function formatPhdOutcome(outcome: PhdEvaluationOutcome): string {
 
 const PHD_TYPE_LABELS: Record<PhdEvaluationType, string> = {
   FIRST_SEMESTER: 'First-Semester Evaluation',
-  COMPREHENSIVE_VIVA: 'Comprehensive Viva',
+  COMPREHENSIVE_VIVA: 'Comprehensive Exam',
 };
 
 export function formatPhdEvalType(type: PhdEvaluationType): string {
@@ -441,4 +447,17 @@ export function formatRelativeTime(iso?: string | null): string {
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 7) return `${diffDay}d ago`;
   return new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+}
+
+const doctoralLabels: Record<string, string> = {
+  CHAIRPERSON: 'Chairperson', CHAIR: 'Chairperson', GUIDE: 'Guide', CO_GUIDE: 'Co-guide',
+  MEMBER: 'Member', SAME_DEPT_MEMBER: 'Same-department member',
+  ALLIED_DEPT_MEMBER: 'Allied department member', EXTERNAL_MEMBER: 'External member',
+  FULL_TIME_HTRA: 'Full-time HTRA', FULL_TIME_EXTERNAL: 'Full-time external',
+  PART_TIME: 'Part-time', SYNOPSIS_THESIS: 'Synopsis & thesis',
+};
+
+export function doctoralLabel(value?: string | null) {
+  if (!value) return 'Awaiting confirmation';
+  return doctoralLabels[value] ?? value[0] + value.slice(1).toLowerCase().replaceAll('_', ' ');
 }

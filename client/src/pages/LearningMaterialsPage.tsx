@@ -900,7 +900,7 @@ export function LearningMaterialsPage() {
                           type="submit"
                           size="sm"
                           disabled={!verFile || versionMutation.isPending}
-                          className="bg-[#0B1F3A] text-white"
+                          className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
                         >
                           {versionMutation.isPending ? 'Uploading...' : 'Save Version'}
                         </Button>
@@ -963,7 +963,7 @@ export function LearningMaterialsPage() {
                           type="submit"
                           size="sm"
                           disabled={editMutation.isPending}
-                          className="bg-[#0B1F3A] text-white"
+                          className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
                         >
                           Save Details
                         </Button>

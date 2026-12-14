@@ -7,6 +7,7 @@ export interface PermissionDefinition {
 }
 
 export const PERMISSIONS: PermissionDefinition[] = [
+  { code: 'student_records:read', module: 'STUDENT_RECORDS', description: 'Read individual student records for institutional review' },
   // Layer 1 & 2 — Table A: Core LMS & Academic Data
   { code: 'profile:view_own', module: 'PROFILE', description: 'View own user profile' },
   {
@@ -286,6 +287,8 @@ export const PERMISSIONS: PermissionDefinition[] = [
 ];
 
 export const ROLE_METADATA: Record<RoleCode, { name: string; description: string }> = {
+  DIRECTOR: { name: 'Director', description: 'Read-only institutional student records' },
+  REGISTRAR: { name: 'Registrar', description: 'Read-only institutional student records' },
   STUDENT: {
     name: 'Student',
     description: 'Enrolled UG, PG, or Ph.D. scholar with access to enrolled courses and own academic records.',
@@ -309,6 +312,8 @@ export const ROLE_METADATA: Record<RoleCode, { name: string; description: string
 };
 
 export const ROLE_PERMISSIONS_MAP: Record<RoleCode, string[]> = {
+  DIRECTOR: ['profile:view_own', 'profile:edit_own_limited', 'student_records:read'],
+  REGISTRAR: ['profile:view_own', 'profile:edit_own_limited', 'student_records:read'],
   STUDENT: [
     'profile:view_own',
     'profile:edit_own_limited',

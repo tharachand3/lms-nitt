@@ -32,11 +32,11 @@ export function PaginationBar({
   meta: PaginationMeta | null;
   onPageChange: (page: number) => void;
 }) {
-  if (!meta) return null;
+  if (!meta || !meta.total) return null;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-text-secondary">
-      <span className="font-mono tabular-nums">
+      <span className="tabular-nums">
         Page {meta.page} of {meta.totalPages} · {meta.total} total record{meta.total === 1 ? '' : 's'}
       </span>
       <div className="flex items-center gap-1.5">
@@ -47,7 +47,7 @@ export function PaginationBar({
           onClick={() => onPageChange(meta.page - 1)}
         >
           <ChevronLeft className="h-3.5 w-3.5" />
-          Prev
+          Previous
         </Button>
         <Button
           variant="outline"

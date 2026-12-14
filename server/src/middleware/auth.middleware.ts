@@ -1,4 +1,4 @@
-import { ScopeType } from '@prisma/client';
+import { RoleCode, ScopeType } from '@prisma/client';
 import { NextFunction, Request, Response } from 'express';
 import { resolveCanonicalPermissionCode } from '../rbac/permissions.js';
 import jwt from 'jsonwebtoken';
@@ -115,9 +115,10 @@ export async function loadAuthContext(userId: string): Promise<AuthContext | nul
     permissions: a.role.permissions.map((rp) => rp.permission.code),
   }));
 
+  // Table D requires direct committee membership or the Dean, including for legacy grants.
   const delegations: ActiveDelegation[] = user.delegationsReceived.map(d => ({
     ...d, permissionCode: resolveCanonicalPermissionCode(d.permissionCode),
-  }));
+  })).filter(d => !restrictedPermissions.has(d.permissionCode));
 
   const permissionSet = new Set<string>();
   for (const assignment of assignments) {
@@ -405,3 +406,16 @@ export function getAuthorizedDepartments(
 
   return Array.from(deptIds);
 }
+
+export function activeCommitteeIds(auth: AuthContext): string[] {
+  return auth.assignments.flatMap(a =>
+    a.scopeType === ScopeType.PHD_COMMITTEE && a.scopeId && a.roleCode === RoleCode.FACULTY
+      ? [a.scopeId] : []
+  );
+}
+
+export const restrictedPermissions = new Set([
+  'phd:record_first_semester', 'phd:record_comprehensive_viva',
+  'student_records:read', 'user:create', 'user:edit', 'audit:view_system',
+  'role:assign', 'role:revoke', 'delegation:manage', 'user:delete', 'settings:manage', 'marks:execute_correction',
+]);

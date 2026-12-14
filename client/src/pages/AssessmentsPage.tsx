@@ -1159,7 +1159,7 @@ export function AssessmentsPage() {
                             size="sm"
                             disabled={invalidStudents.size > 0 || saveMarksMutation.isPending}
                             onClick={() => saveMarksMutation.mutate()}
-                            className="bg-[#0B1F3A] text-white"
+                            className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
                           >
                             <Save className="h-3.5 w-3.5" />
                             {saveMarksMutation.isPending ? 'Saving...' : 'Save Draft Marks'}
@@ -1437,7 +1437,7 @@ export function AssessmentsPage() {
                 setPolicyPass('35');
                 setPolicyModalOpen(true);
               }}
-              className="bg-[#0B1F3A] text-white"
+              className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
             >
               <Plus className="h-3.5 w-3.5" />
               New Assessment Policy
@@ -1560,7 +1560,7 @@ export function AssessmentsPage() {
               <Button
                 type="submit"
                 disabled={saveComponentMutation.isPending}
-                className="bg-[#0B1F3A] text-white"
+                className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
               >
                 {compModal.editingId ? 'Save Changes' : 'Create Component'}
               </Button>
@@ -1620,7 +1620,7 @@ export function AssessmentsPage() {
               <Button
                 type="submit"
                 disabled={createCorrectionMutation.isPending}
-                className="bg-[#0B1F3A] text-white"
+                className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
               >
                 Submit Request
               </Button>
@@ -1724,7 +1724,7 @@ export function AssessmentsPage() {
               </div>
 
               {selectedCorrection.hodReviewNote && (
-                <div className="rounded-md border border-blue-200 bg-blue-50/70 p-3.5 space-y-1 text-blue-950">
+                <div className="rounded-md border border-blue-200 bg-blue-50/70 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200 p-3.5 space-y-1 text-blue-950">
                   <div className="font-semibold">
                     HoD Review ({selectedCorrection.hodReviewedBy?.fullName})
                   </div>
@@ -1764,7 +1764,7 @@ export function AssessmentsPage() {
                   <Button
                     type="submit"
                     disabled={hodReviewMutation.isPending}
-                    className="w-full bg-[#0B1F3A] text-white"
+                    className="w-full bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
                   >
                     Forward to Dean (Academics)
                   </Button>

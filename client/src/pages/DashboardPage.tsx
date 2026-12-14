@@ -1,9 +1,9 @@
+import { doctoralLabel } from '@/lib/utils';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
-  Award,
   BookOpen,
   CalendarDays,
   ChevronRight,
@@ -28,12 +28,10 @@ import {
   formatPhdEvalType,
   formatPhdOutcome,
   formatProjectReviewStatus,
-  formatRelativeTime,
   formatShortDate,
 } from '@/lib/utils';
 import type {
   LearningMaterial,
-  NotificationsResponse,
   PhdScholarItem,
   ProjectsListResponse,
   RoleCode,
@@ -71,6 +69,7 @@ interface DashboardSummary {
     enrolledStudentsCount: number;
     draftComponentsCount: number;
   } | null;
+  doctoralSummary?: { researchStage: string | null; _count: { prescribedCourses: number; progressReviews: number } } | null;
   studentSummary?: {
     enrolledCoursesCount: number;
     availableMaterialsCount: number;
@@ -181,7 +180,10 @@ export function DashboardPage() {
   });
 
   const roleCode: RoleCode = activeAssignment?.roleCode ?? 'STUDENT';
-  const showMaterials =
+  const isStudentRole = roleCode === 'STUDENT';
+  const isPhdStudent = isStudentRole && user?.programme?.level === 'PHD';
+
+  const showMaterials = !isPhdStudent &&
     (roleCode === 'STUDENT' || roleCode === 'FACULTY') &&
     (hasPermission('material:view_published') || hasPermission('material:view_metadata'));
 
@@ -191,13 +193,6 @@ export function DashboardPage() {
     queryFn: async () => (await apiRequest<LearningMaterial[]>('/materials?page=1&limit=4')).data,
   });
 
-  const notices = useQuery({
-    queryKey: ['portal-notifications'],
-    enabled: Boolean(user),
-    queryFn: async () =>
-      (await apiRequest<NotificationsResponse>('/notifications?page=1&limit=25')).data,
-  });
-
   const canViewTimetable = hasPermission('timetable:view_published');
   const canViewProjectsPhd =
     roleCode !== 'ADMIN' &&
@@ -205,9 +200,6 @@ export function DashboardPage() {
       hasPermission('project:schedule_review') ||
       hasPermission('phd:view_own_evaluation') ||
       hasPermission('phd:record_first_semester'));
-
-  const isStudentRole = roleCode === 'STUDENT';
-  const isPhdStudent = isStudentRole && user?.programme?.level === 'PHD';
 
   const myPhdQuery = useQuery({
     queryKey: ['dashboard-my-phd', activeAssignment?.id],
@@ -230,7 +222,7 @@ export function DashboardPage() {
   );
   const noticeBanner = data?.academicContext.academicNoticeBanner;
 
-  const phdScholar = myPhdQuery.data?.[0] ?? null;
+  const phdScholar = myPhdQuery.data?.find(s => s.userId === user?.id) ?? null;
   const publishedMilestonesCount = phdScholar
     ? phdScholar.evaluations.filter((e) => e.isPublished).length
     : 0;
@@ -240,7 +232,6 @@ export function DashboardPage() {
         ['Published milestones', `${publishedMilestonesCount} / 2`],
         ['Committee members', phdScholar?.committees.length ?? 0],
         ['Registered courses', data?.studentSummary?.enrolledCoursesCount ?? 0],
-        ['Unread notices', notices.data?.unreadCount ?? 0],
       ]
     : roleCode === 'STUDENT'
     ? [
@@ -307,7 +298,6 @@ export function DashboardPage() {
         { label: 'System report', to: '/reports' },
       ];
 
-  const recentNotifications = (notices.data?.notifications ?? []).slice(0, 4);
 
   return (
     <div className="space-y-6">
@@ -370,9 +360,9 @@ export function DashboardPage() {
       ) : isLoading ? (
         <Skeleton className="h-24" />
       ) : (
-        <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-border rounded-md border border-border bg-canvas-surface py-4">
+        <dl className={`grid overflow-hidden rounded-lg border border-border bg-border gap-px ${metrics.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4'}`}>
           {metrics.map(([label, value]) => (
-            <div key={label} className="flex flex-col-reverse gap-1 px-4 sm:px-6 py-1.5 lg:py-0">
+            <div key={label} className="flex flex-row items-center justify-between gap-2 bg-canvas-surface px-4 py-4 sm:flex-col-reverse sm:items-start sm:px-5">
               <dt className="text-xs text-text-secondary">{label}</dt>
               <dd className="text-2xl font-semibold leading-none tabular-nums text-text-primary">
                 {value ?? '—'}
@@ -383,16 +373,16 @@ export function DashboardPage() {
       )}
 
       {/* Balanced 2-Column Role Workspaces */}
-      <div className="grid items-start gap-5 xl:grid-cols-2">
+      <div className="grid items-start gap-5 min-[1152px]:grid-cols-2">
         {/* 1. Ph.D. Scholar Primary Panels */}
         {isPhdStudent && (
           <>
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
-                  <CardTitle>Doctoral milestone progress</CardTitle>
+                  <CardTitle>Doctoral milestones</CardTitle>
                   <CardDescription>
-                    Official First-Semester and Comprehensive Viva status
+                    First-semester evaluation and comprehensive exam
                   </CardDescription>
                 </div>
                 <Link
@@ -456,7 +446,7 @@ export function DashboardPage() {
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>Doctoral research committee</CardTitle>
                   <CardDescription>
@@ -485,7 +475,7 @@ export function DashboardPage() {
                         </div>
                       </div>
                       <Badge variant="default" className="shrink-0">
-                        {c.committeeRole}
+                        {doctoralLabel(c.committeeRole)}
                       </Badge>
                     </div>
                   ))
@@ -498,7 +488,7 @@ export function DashboardPage() {
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>Coursework &amp; classes</CardTitle>
                   <CardDescription>
@@ -536,7 +526,7 @@ export function DashboardPage() {
                   ))
                 ) : (
                   <div className="rounded-lg border border-border bg-canvas p-4 space-y-1">
-                    <div className="font-medium text-text-primary">Full-Time Research Standing</div>
+                    <div className="font-medium text-text-primary">Research registration</div>
                     <p className="text-text-muted leading-relaxed">
                       No taught course registrations are active in {semesterLabel}. Check
                       Learning Materials or Assessments if research credits are added.
@@ -545,13 +535,37 @@ export function DashboardPage() {
                 )}
               </CardContent>
             </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Prescribed coursework &amp; progress reviews</CardTitle>
+                <CardDescription>{doctoralLabel(data?.doctoralSummary?.researchStage)}</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm">
+                {myPhdQuery.isLoading ? <Skeleton className="h-24" /> : myPhdQuery.isError ? (
+                  <Button variant="outline" onClick={() => myPhdQuery.refetch()}>Retry coursework</Button>
+                ) : phdScholar && <>
+                  <div className="space-y-2">
+                    <p>{phdScholar.courseworkSummary.completedCount} of {phdScholar.courseworkSummary.prescribedCount} prescribed courses completed</p>
+                    {phdScholar.courseworkSummary.prescribedCount > 0 && <progress className="course-progress" aria-label="Prescribed courses completed" value={phdScholar.courseworkSummary.completedCount} max={phdScholar.courseworkSummary.prescribedCount} />}
+                  </div>
+                  <p>{data?.doctoralSummary?._count.progressReviews ?? phdScholar.progressReviews.length} published {phdScholar.progressReviews.length === 1 ? 'review' : 'reviews'}</p>
+                  {phdScholar.progressReviews.slice(0,2).map(review => (
+                    <div key={review.id} className="flex flex-wrap justify-between gap-2 border-t border-border pt-3">
+                      <span>{doctoralLabel(review.reviewType)} · {review.semesterLabel}</span>
+                      <span className="text-text-secondary">{doctoralLabel(review.outcome)}</span>
+                    </div>
+                  ))}
+                </>}
+                <Link className="inline-block font-semibold hover:underline" to="/projects-phd">View research record →</Link>
+              </CardContent>
+            </Card>
           </>
         )}
 
         {/* 2. UG/PG Student & Faculty Primary Panels */}
         {canViewTimetable && (roleCode === 'FACULTY' || (isStudentRole && !isPhdStudent)) && (
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
               <div>
                 <CardTitle>{isSunday ? "Monday's schedule" : "Today's schedule"}</CardTitle>
                 <CardDescription>
@@ -608,7 +622,7 @@ export function DashboardPage() {
         {isStudentRole && !isPhdStudent && (
           <>
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>My courses</CardTitle>
                   <CardDescription>
@@ -663,7 +677,7 @@ export function DashboardPage() {
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>Project &amp; assessment updates</CardTitle>
                   <CardDescription>
@@ -738,7 +752,7 @@ export function DashboardPage() {
         {roleCode === 'FACULTY' && (
           <>
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>Teaching assignments</CardTitle>
                   <CardDescription>
@@ -789,7 +803,7 @@ export function DashboardPage() {
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>Doctoral advising &amp; reviews</CardTitle>
                   <CardDescription>
@@ -820,7 +834,7 @@ export function DashboardPage() {
                         </div>
                       </div>
                       <Badge variant="default" className="shrink-0">
-                        {c.committeeRole}
+                        {doctoralLabel(c.committeeRole)}
                       </Badge>
                     </div>
                   ))
@@ -860,7 +874,7 @@ export function DashboardPage() {
           <>
             {data.timetableGovernance && (
               <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                   <div>
                     <CardTitle>
                       {roleCode === 'HOD'
@@ -912,7 +926,7 @@ export function DashboardPage() {
             )}
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>
                     {roleCode === 'HOD'
@@ -982,7 +996,7 @@ export function DashboardPage() {
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>
                     {roleCode === 'HOD' && data.myOfferings.length > 0
@@ -1080,7 +1094,7 @@ export function DashboardPage() {
         {roleCode === 'ADMIN' && data?.systemSummary && (
           <>
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>Platform &amp; storage health</CardTitle>
                   <CardDescription>
@@ -1124,7 +1138,7 @@ export function DashboardPage() {
             </Card>
 
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+              <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
                 <div>
                   <CardTitle>Directory &amp; governance</CardTitle>
                   <CardDescription>
@@ -1181,20 +1195,12 @@ export function DashboardPage() {
           </>
         )}
 
-        {/* 5. Bottom Feed Card (Materials for Student/Faculty; Notifications for Ph.D./HoD/Dean/Admin) */}
-        <Card className={roleCode === 'ADMIN' ? 'xl:col-span-2' : undefined}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+        {showMaterials && (<Card>
+          <CardHeader className="flex flex-row flex-wrap gap-3 items-center justify-between space-y-0">
             <div>
-              <CardTitle>
-                {showMaterials && !isPhdStudent ? 'Recent learning materials' : 'Recent notifications'}
-              </CardTitle>
-              <CardDescription>
-                {showMaterials && !isPhdStudent
-                  ? 'Latest course resources shared with your classes'
-                  : 'Portal alerts, workflow updates, and academic reminders'}
-              </CardDescription>
+              <CardTitle>Recent learning materials</CardTitle>
+              <CardDescription>Latest course resources shared with your classes</CardDescription>
             </div>
-            {showMaterials && !isPhdStudent ? (
               <Link
                 to="/materials"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#0F294A] dark:text-[#38BDF8] hover:underline shrink-0"
@@ -1203,13 +1209,9 @@ export function DashboardPage() {
                 All materials
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
-            ) : (
-              <Award className="h-4 w-4 text-text-muted" />
-            )}
           </CardHeader>
           <CardContent>
-            {showMaterials && !isPhdStudent ? (
-              materials.isLoading ? (
+            {materials.isLoading ? (
                 <Skeleton className="h-16" />
               ) : materials.isError ? (
                 <Button variant="outline" size="sm" onClick={() => materials.refetch()}>
@@ -1248,41 +1250,9 @@ export function DashboardPage() {
                 </div>
               ) : (
                 <p className="text-sm text-text-secondary">No course materials available yet.</p>
-              )
-            ) : notices.isLoading ? (
-              <Skeleton className="h-16" />
-            ) : notices.isError ? (
-              <Button variant="outline" size="sm" onClick={() => notices.refetch()}>
-                Retry notifications
-              </Button>
-            ) : recentNotifications.length > 0 ? (
-              <div
-                className={
-                  roleCode === 'ADMIN'
-                    ? 'grid gap-3 md:grid-cols-2'
-                    : 'space-y-2.5'
-                }
-              >
-                {recentNotifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className="flex items-start justify-between gap-3 rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold text-text-primary truncate">{n.title}</div>
-                      <p className="mt-0.5 text-text-muted line-clamp-1">{n.message}</p>
-                    </div>
-                    <span className="shrink-0 text-[11px] text-text-muted tabular-nums">
-                      {formatRelativeTime(n.createdAt)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-text-secondary">No recent notifications.</p>
             )}
           </CardContent>
-        </Card>
+        </Card>)}
       </div>
     </div>
   );

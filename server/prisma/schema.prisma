@@ -15,6 +15,8 @@ datasource db {
 // ============================================================================
 
 enum RoleCode {
+  DIRECTOR
+  REGISTRAR
   STUDENT
   FACULTY
   HOD
@@ -109,6 +111,7 @@ enum AuditScope {
 // ============================================================================
 
 model User {
+  progressReviews PhdProgressReview[]
   passwordChangeCode PasswordChangeCode?
   refreshSessions RefreshSession[]
   id           String    @id @default(uuid())
@@ -288,6 +291,7 @@ model Programme {
   department        Department         @relation(fields: [departmentId], references: [id])
   students          StudentProfile[]
   assessmentConfigs AssessmentConfig[]
+  curriculumEntries ProgrammeCurriculumEntry[]
 
   @@index([departmentId])
   @@map("programmes")
@@ -324,6 +328,7 @@ model Semester {
 }
 
 model Course {
+  prescribedCourses PhdPrescribedCourse[]
   id           String   @id @default(uuid())
   code         String   @unique
   title        String
@@ -334,9 +339,28 @@ model Course {
 
   department Department       @relation(fields: [departmentId], references: [id])
   offerings  CourseOffering[]
+  curriculumEntries ProgrammeCurriculumEntry[]
 
   @@index([departmentId])
   @@map("courses")
+}
+
+model ProgrammeCurriculumEntry {
+  id                  String    @id @default(uuid())
+  programmeId         String    @map("programme_id")
+  courseId            String    @map("course_id")
+  curriculumYear      Int       @default(2025) @map("curriculum_year")
+  category            String
+  recommendedSemester Int?      @map("recommended_semester")
+  prerequisites       String?
+  createdAt           DateTime  @default(now()) @map("created_at")
+  programme           Programme @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  course              Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([programmeId, courseId, curriculumYear], map: "curriculum_programme_course_year")
+  @@index([courseId], map: "curriculum_course")
+  @@index([programmeId, curriculumYear, category, recommendedSemester], map: "curriculum_filters")
+  @@map("programme_curriculum_entries")
 }
 
 model CourseOffering {
@@ -359,7 +383,22 @@ model CourseOffering {
   @@map("course_offerings")
 }
 
+model StudentAddress {
+  studentId String @id @map("student_id")
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  permanentAddress String? @map("permanent_address")
+  correspondenceAddress String? @map("correspondence_address")
+  @@map("student_addresses")
+}
+
 model StudentProfile {
+  address StudentAddress?
+  phdMode String? @map("phd_mode")
+  provisionalRegDate DateTime? @map("provisional_reg_date")
+  researchArea String? @map("research_area")
+  researchStage String? @map("research_stage")
+  prescribedCourses PhdPrescribedCourse[]
+  progressReviews PhdProgressReview[]
   id              String  @id @default(uuid())
   userId          String  @unique @map("user_id")
   rollNumber      String  @unique @map("roll_number")
@@ -841,4 +880,54 @@ model PasswordChangeCode {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("password_change_codes")
+}
+
+enum PhdCourseStatus {
+  PRESCRIBED
+  COMPLETED
+}
+
+enum PhdReviewType {
+  PROGRESS_REPORT
+  SEMINAR_1
+  SEMINAR_2
+}
+
+enum PhdReviewOutcome {
+  SATISFACTORY
+  NEEDS_IMPROVEMENT
+  COMPLETED
+}
+
+model PhdPrescribedCourse {
+  id String @id @default(uuid())
+  studentId String @map("student_id")
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  courseId String @map("course_id")
+  course Course @relation(fields: [courseId], references: [id])
+  isNptel Boolean @default(false) @map("is_nptel")
+  status PhdCourseStatus @default(PRESCRIBED)
+  grade String?
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([studentId, courseId])
+  @@map("phd_prescribed_courses")
+}
+
+model PhdProgressReview {
+  id String @id @default(uuid())
+  studentId String @map("student_id")
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  semesterLabel String @map("semester_label")
+  reviewType PhdReviewType @map("review_type")
+  outcome PhdReviewOutcome
+  topicTitle String? @map("topic_title")
+  remarks String?
+  reviewDate DateTime @map("review_date")
+  isPublished Boolean @default(false) @map("is_published")
+  recordedById String @map("recorded_by_id")
+  recordedBy User @relation(fields: [recordedById], references: [id])
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([studentId,reviewDate])
+  @@map("phd_progress_reviews")
 }

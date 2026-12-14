@@ -1,3 +1,4 @@
+import { importSyllabus } from './import-syllabus.js';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -607,9 +608,9 @@ export async function runSeed() {
     create: {
       studentId: phdStudent.id,
       facultyId: hodFaculty.id,
-      committeeRole: 'CHAIR',
+      committeeRole: 'CHAIRPERSON',
     },
-    update: { committeeRole: 'CHAIR' },
+    update: { committeeRole: 'CHAIRPERSON' },
   });
 
   await prisma.phdScholarCommittee.upsert({
@@ -622,24 +623,9 @@ export async function runSeed() {
     create: {
       studentId: phdStudent.id,
       facultyId: cseFaculty.id,
-      committeeRole: 'MEMBER',
+      committeeRole: 'SAME_DEPT_MEMBER',
     },
-    update: { committeeRole: 'MEMBER' },
-  });
-
-  await prisma.phdEvaluation.upsert({
-    where: {
-      studentId_evaluationType: {
-        studentId: phdStudent.id,
-        evaluationType: PhdEvaluationType.FIRST_SEMESTER,
-      },
-    },
-    create: {
-      studentId: phdStudent.id,
-      evaluationType: PhdEvaluationType.FIRST_SEMESTER,
-      outcome: PhdEvaluationOutcome.PENDING,
-    },
-    update: {},
+    update: { committeeRole: 'SAME_DEPT_MEMBER' },
   });
 
   // 10. Default LMS Settings
@@ -1166,11 +1152,7 @@ export async function runSeed() {
       publishedById: deanUser.id,
       publishedAt: new Date('2026-09-04T09:00:00.000Z'),
     },
-    update: {
-      marksObtained: 17.5,
-      isAbsent: false,
-      status: MarkStatus.PUBLISHED,
-    },
+    update: {},
   });
 
   const existingCorrection = await prisma.markCorrectionRequest.findFirst({
@@ -1246,15 +1228,7 @@ export async function runSeed() {
       status: MarkStatus.DRAFT,
       enteredById: hodUser.id,
     },
-    update: {
-      marksObtained: 16,
-      isAbsent: false,
-      status: MarkStatus.DRAFT,
-      approvedById: null,
-      approvedAt: null,
-      publishedById: null,
-      publishedAt: null,
-    },
+    update: {},
   });
 
   // CS302 — Cycle Test 1 (Unlocked + DRAFT)
@@ -1296,15 +1270,7 @@ export async function runSeed() {
       status: MarkStatus.DRAFT,
       enteredById: facultyUser.id,
     },
-    update: {
-      marksObtained: 15,
-      isAbsent: false,
-      status: MarkStatus.DRAFT,
-      approvedById: null,
-      approvedAt: null,
-      publishedById: null,
-      publishedAt: null,
-    },
+    update: {},
   });
 
   // 14. Project Reviews & Ph.D. Evaluations (Module 5B)
@@ -1360,12 +1326,7 @@ export async function runSeed() {
       gradedById: facultyUser.id,
       gradedAt: new Date('2026-09-10T12:00:00.000Z'),
     },
-    update: {
-      marks: 44,
-      remarks: 'Strong architecture and clean prototype.',
-      status: ProjectReviewStatus.PUBLISHED,
-      gradedById: facultyUser.id,
-    },
+    update: {},
   });
 
   await prisma.projectReview.upsert({
@@ -1383,14 +1344,7 @@ export async function runSeed() {
       status: ProjectReviewStatus.SCHEDULED,
       scheduledById: hodUser.id,
     },
-    update: {
-      venue: 'CSE Seminar Hall',
-      status: ProjectReviewStatus.SCHEDULED,
-      marks: null,
-      remarks: null,
-      gradedById: null,
-      gradedAt: null,
-    },
+    update: {},
   });
 
   // Update phd.cse@nitt.edu evaluations (FIRST_SEMESTER PASS published, COMPREHENSIVE_VIVA PENDING)
@@ -1410,13 +1364,7 @@ export async function runSeed() {
       recordedById: hodUser.id,
       isPublished: true,
     },
-    update: {
-      outcome: PhdEvaluationOutcome.PASS,
-      remarks: 'Completed coursework and literature survey satisfactorily.',
-      evaluationDate: new Date('2026-08-25T10:00:00.000Z'),
-      recordedById: hodUser.id,
-      isPublished: true,
-    },
+    update: {},
   });
 
   await prisma.phdEvaluation.upsert({
@@ -1432,13 +1380,7 @@ export async function runSeed() {
       outcome: PhdEvaluationOutcome.PENDING,
       isPublished: false,
     },
-    update: {
-      outcome: PhdEvaluationOutcome.PENDING,
-      remarks: null,
-      evaluationDate: null,
-      recordedById: null,
-      isPublished: false,
-    },
+    update: {},
   });
 
   // Second Ph.D. CSE Scholar (phd2.cse@nitt.edu) — Committee has ONLY faculty.cse@nitt.edu (NOT hod.cse@nitt.edu)
@@ -1488,14 +1430,6 @@ export async function runSeed() {
     ScopeType.PHD_COMMITTEE,
     phd2Student.id
   );
-
-  // Ensure ONLY cseFaculty is on phd2Student's committee (remove hodFaculty if ever added)
-  await prisma.phdScholarCommittee.deleteMany({
-    where: {
-      studentId: phd2Student.id,
-      facultyId: { not: cseFaculty.id },
-    },
-  });
 
   await prisma.phdScholarCommittee.upsert({
     where: {
@@ -1591,6 +1525,62 @@ export async function runSeed() {
     }
   }
 
+  await importSyllabus(prisma);
+  for (const offering of [cs301Offering, cs302Offering]) {
+    const key = { studentId: phdStudent.id, courseOfferingId: offering.id };
+    await prisma.enrolment.upsert({ where: { studentId_courseOfferingId: key },
+      create: { ...key, isActive: true }, update: {} });
+  }
+  // Distinct records exercise released results and draft privacy for the scholar.
+  for (const [component, teacher, score, published] of [
+    [cs301Ct1, hodUser, 18, true],
+    [cs302Ct1, facultyUser, 14, false],
+  ] as const) {
+    const key = { componentId: component.id, studentId: phdStudent.id };
+    await prisma.studentMark.upsert({
+      where: { componentId_studentId: key },
+      create: {
+        ...key,
+        enteredById: teacher.id,
+        marksObtained: score,
+        isAbsent: false,
+        status: published ? MarkStatus.PUBLISHED : MarkStatus.DRAFT,
+        ...(published && {
+          approvedById: hodUser.id,
+          approvedAt: new Date('2026-09-03T10:00:00Z'),
+          publishedById: deanUser.id,
+          publishedAt: new Date('2026-09-04T09:00:00Z'),
+        }),
+      },
+      update: {},
+    });
+  }
+  for (const [scholar, mode, area, stage] of [
+    [phdStudent, 'FULL_TIME_HTRA', 'Learning from distributed data', 'COURSEWORK'],
+    [phd2Student, 'PART_TIME', 'Reliable machine learning systems', 'RESEARCH_SEMINARS'],
+  ] as const) {
+    await prisma.studentProfile.updateMany({where:{id:scholar.id,phdMode:null,provisionalRegDate:null,researchStage:null,researchArea:null},data:{
+      phdMode:mode, researchArea:area, researchStage:stage, provisionalRegDate:new Date('2025-08-01T00:00:00Z')}});
+    // Demo classes align with live offerings. Catalogue-only prescriptions create no enrolments.
+    const codes = scholar.id === phdStudent.id
+      ? ['CS301', 'CS302', 'CSPC54', 'CSPE32']
+      : ['CSPC54', 'CSPE32'];
+    for (const code of codes) {
+      const course = await prisma.course.findUniqueOrThrow({where:{code}});
+      const key = {studentId:scholar.id,courseId:course.id};
+      await prisma.phdPrescribedCourse.upsert({where:{studentId_courseId:key},
+        create:{...key,status:scholar.id === phd2Student.id ? 'COMPLETED' : 'PRESCRIBED',
+          grade:scholar.id === phd2Student.id ? 'A' : null},update:{}});
+    }
+  }
+  for (const [id,reviewType,topicTitle,isPublished] of [
+    ['a7df25f1-c135-42d2-824c-88fea30d79a1','PROGRESS_REPORT','Coursework and literature survey',true],
+    ['a7df25f1-c135-42d2-824c-88fea30d79a2','SEMINAR_1','Distributed learning methods',false],
+  ] as const) {
+    await prisma.phdProgressReview.upsert({where:{id},update:{},create:{id, studentId:phdStudent.id,
+      recordedById:hodUser.id,semesterLabel:'Odd 2026',reviewType,topicTitle,isPublished,
+      outcome:'SATISFACTORY',reviewDate:new Date('2026-11-20T00:00:00Z')}});
+  }
   console.log('[Seed] NIT Trichy LMS Phase 1–6 seed completed successfully.');
 }
 

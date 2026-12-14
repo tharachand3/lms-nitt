@@ -10,6 +10,11 @@ const AcademicDataPage = React.lazy(() => import('@/pages/AcademicDataPage').the
 const AdminUsersPage = React.lazy(() => import('@/pages/AdminUsersPage').then(module => ({ default: module.AdminUsersPage })));
 const AssessmentsPage = React.lazy(() => import('@/pages/AssessmentsPage').then(module => ({ default: module.AssessmentsPage })));
 const AuditLogsPage = React.lazy(() => import('@/pages/AuditLogsPage').then(module => ({ default: module.AuditLogsPage })));
+const StudentRecords = React.lazy(() => import('@/pages/StudentRecords'));
+function Home() {
+  const { activeAssignment } = useAuth();
+  return ['DIRECTOR','REGISTRAR'].includes(activeAssignment?.roleCode ?? '') ? <StudentRecords /> : <DashboardPage />;
+}
 const DashboardPage = React.lazy(() => import('@/pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const LearningMaterialsPage = React.lazy(() => import('@/pages/LearningMaterialsPage').then(module => ({ default: module.LearningMaterialsPage })));
 const LoginPage = React.lazy(() => import('@/pages/LoginPage').then(module => ({ default: module.LoginPage })));
@@ -99,7 +104,7 @@ export function App() {
                     path="/"
                     element={
                       <ProtectedRoute>
-                        <DashboardPage />
+                        <Home />
                       </ProtectedRoute>
                     }
                   />

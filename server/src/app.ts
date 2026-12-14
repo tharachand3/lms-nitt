@@ -12,6 +12,7 @@ import auditLogsRoutes from './routes/auditLogs.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import courseOfferingsRoutes from './routes/courseOfferings.routes.js';
 import coursesRoutes from './routes/courses.routes.js';
+import studentRecords from './routes/studentRecords.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import delegationsRoutes from './routes/delegations.routes.js';
 import departmentsRoutes from './routes/departments.routes.js';
@@ -88,6 +89,7 @@ app.use('/api/v1/users', usersRoutes);
 app.use('/api/v1/delegations', delegationsRoutes);
 app.use('/api/v1/settings', settingsRoutes);
 app.use('/api/v1/audit-logs', auditLogsRoutes);
+app.use('/api/v1/student-records', studentRecords);
 app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/directory', directoryRoutes);
 

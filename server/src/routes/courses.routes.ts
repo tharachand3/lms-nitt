@@ -54,9 +54,27 @@ router.get(
         throw new AppError(403, 'FORBIDDEN', 'You cannot view courses outside your authorized scope.');
       }
 
+      const filters = z.object({
+        programmeId: z.string().uuid().optional(),
+        curriculumYear: z.coerce.number().int().min(1900).max(9999).optional(),
+        category: z.string().min(1).max(24).optional(),
+        semester: z.coerce.number().int().min(1).max(10).optional(),
+      }).parse(req.query);
+      const entryWhere: Prisma.ProgrammeCurriculumEntryWhereInput = {
+        programmeId: filters.programmeId, curriculumYear: filters.curriculumYear,
+        category: filters.category, recommendedSemester: filters.semester,
+        ...(!scope.isInstituteWide && { programme: {
+          departmentId: { in: scope.visibleDepartmentIds },
+          ...(scope.visibleProgrammeIds && { id: { in: scope.visibleProgrammeIds } }),
+        } }),
+      };
+      const visibility = buildCourseVisibilityWhere(scope);
       const where: Prisma.CourseWhereInput = {
         AND: [
-          buildCourseVisibilityWhere(scope),
+          scope.governedDepartmentIds.length ? { OR: [visibility, {
+            curriculumEntries: { some: { programme: { departmentId: { in: scope.governedDepartmentIds } } } },
+          }] } : visibility,
+          ...(Object.values(filters).some(value => value !== undefined) ? [{ curriculumEntries: { some: entryWhere } }] : []),
           ...(departmentId ? [{ departmentId }] : []),
           ...(search
             ? [
@@ -80,6 +98,8 @@ router.get(
           orderBy: { code: 'asc' },
           include: {
             department: { select: { id: true, code: true, name: true } },
+            curriculumEntries: { where: entryWhere, orderBy: { programme: { code: 'asc' } },
+              include: { programme: { select: { id: true, code: true, name: true } } } },
             _count: { select: { offerings: true } },
           },
         }),

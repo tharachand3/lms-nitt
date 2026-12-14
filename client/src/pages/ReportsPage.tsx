@@ -49,6 +49,7 @@ export function ReportsPage() {
 
   const reportQuery = useQuery({
     queryKey: ['administrative-report', activeSemId, selectedDepartmentId, activeAssignment?.id],
+    enabled: !initialMetaQuery.isPending,
     queryFn: async () => {
       const p = new URLSearchParams();
       if (activeSemId) p.set('semesterId', activeSemId);
@@ -65,6 +66,7 @@ export function ReportsPage() {
   });
 
   const report = reportQuery.data;
+  const reportReady = reportQuery.isSuccess && !reportQuery.isFetching && !initialMetaQuery.isFetching;
 
   const scopeBadgeText =
     report?.scopeMode === 'DEPARTMENT'
@@ -74,13 +76,14 @@ export function ReportsPage() {
       : 'System Operations Report';
 
   const handleExportCsv = async () => {
+    if (!report || !reportReady) return;
     try {
       const p = new URLSearchParams({ format: 'csv' });
       if (activeSemId) p.set('semesterId', activeSemId);
       if (selectedDepartmentId) p.set('departmentId', selectedDepartmentId);
       await downloadAuthorizedFile(
         `/reports/administrative/export?${p.toString()}`,
-        `lms-nitt-${(report?.scopeMode ?? 'report').toLowerCase()}-report.csv`
+        `lms-nitt-${report.scopeMode.toLowerCase()}-report.csv`
       );
       qc.invalidateQueries({ queryKey: ['report-exports-history'] });
       toast('Administrative report exported', { variant: 'success' });
@@ -164,19 +167,20 @@ export function ReportsPage() {
           )}
           <Button
             onClick={handleExportCsv}
+            disabled={!reportReady}
             className="bg-[#174650] hover:bg-[#103841] text-white"
           >
             <FileSpreadsheet className="h-4 w-4" />
             Export CSV
           </Button>
-          <Button variant="outline" onClick={() => window.print()}>
+          <Button variant="outline" disabled={!reportReady} onClick={() => window.print()}>
             <Printer className="h-4 w-4" />
             Print Official Report
           </Button>
         </div>
       </div>
 
-      {reportQuery.isLoading ? (
+      {initialMetaQuery.isPending || reportQuery.isLoading ? (
         <TableSkeleton rows={5} cols={4} />
       ) : reportQuery.isError || !report ? (
         <Card className="p-8 flex items-center justify-between gap-4">
