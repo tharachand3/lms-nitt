@@ -151,6 +151,47 @@ describe('LMS-NITT Phase 4 — Module 5A: Semester Assessments, Marks Pipeline &
     expect(invalidContext.body.error.code).toBe('INVALID_ACTIVE_ROLE_ASSIGNMENT');
   });
 
+  it('exports only the permitted assessment rows for each login', async () => {
+    const phd = await loginAs('phd.cse@nitt.edu');
+    const scholar = await prisma.studentProfile.findUniqueOrThrow({ where: { userId: phd.userId } });
+    const external = await prisma.courseOffering.findFirstOrThrow({ where: { course: { code: 'EC301' } } });
+    const cases = [
+      { key: 'own', offering: cs301OfferingId, student: ugStudentId, published: true },
+      { key: 'draft', offering: cs302OfferingId, student: ugStudentId, published: false },
+      { key: 'scholar', offering: cs302OfferingId, student: scholar.id, published: true },
+      { key: 'external', offering: external.id, student: scholar.id, published: false },
+    ];
+    const marker = `Export scope ${Date.now()} `;
+    for (const c of cases) {
+      const component = await prisma.assessmentComponent.create({ data: {
+        courseOfferingId: c.offering, name: marker + c.key, maxMarks: 10, weightage: 0,
+        createdById: dean.userId, marks: { create: { studentId: c.student, enteredById: dean.userId,
+          marksObtained: 8, status: c.published ? 'PUBLISHED' : 'DRAFT' } },
+      } });
+      createdComponentIds.push(component.id);
+    }
+    const expectations: [LoginState, string[]][] = [
+      [studentCse, ['own']], [phd, ['scholar']], [facultyCse, ['draft', 'scholar']],
+      [hodCse, ['own', 'draft', 'scholar']], [dean, cases.map(c => c.key)], [admin, []],
+    ];
+    for (const [user, allowed] of expectations) {
+      for (const offering of [null, external.id]) {
+        const result = await request(app).get('/api/v1/assessments/export')
+          .query(offering ? { courseOfferingId: offering } : {})
+          .set('Authorization', `Bearer ${user.token}`).expect(200).expect('Content-Type', /text\/csv/);
+        for (const c of cases) {
+          expect(result.text.includes(marker + c.key)).toBe(
+            allowed.includes(c.key) && (!offering || c.offering === offering)
+          );
+        }
+        if (user === admin) {
+          expect(result.text).toContain('Published Marks Count');
+          expect(result.text).not.toContain('Student Name');
+        }
+      }
+    }
+  });
+
   it('1. STUDENT sees ONLY PUBLISHED marks on /my-marks, gets 403 on /courses/:id/marks, and can request correction on published mark', async () => {
     const myRes = await request(app)
       .get('/api/v1/assessments/my-marks')
