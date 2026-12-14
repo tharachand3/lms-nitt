@@ -87,12 +87,13 @@ describe('LMS-NITT Phase 4 — Module 5A: Semester Assessments, Marks Pipeline &
     });
     cs301PublishedMarkId = pubMark.id;
 
-    const cs301Ct2 = await prisma.assessmentComponent.findUniqueOrThrow({
-      where: {
-        courseOfferingId_name: { courseOfferingId: cs301OfferingId, name: 'Cycle Test 2' },
-      },
-    });
-    cs301DraftCompId = cs301Ct2.id;
+    const draft = await prisma.assessmentComponent.create({ data: {
+      courseOfferingId: cs301OfferingId, name: `Draft visibility ${Date.now()}`,
+      maxMarks: 20, weightage: 0, createdById: hodCse.userId,
+      marks: { create: { studentId: ugStudentId, enteredById: hodCse.userId, marksObtained: 14, status: 'DRAFT' } },
+    } });
+    cs301DraftCompId = draft.id;
+    createdComponentIds.push(draft.id);
   });
 
   afterAll(async () => {
@@ -214,7 +215,7 @@ describe('LMS-NITT Phase 4 — Module 5A: Semester Assessments, Marks Pipeline &
     expect(ct1?.mark).not.toBeNull();
     expect(ct1?.mark?.status).toBe('PUBLISHED');
 
-    // Cycle Test 2 is DRAFT -> mark MUST be null (never leaked to student)
+    // The test-owned component mark is DRAFT -> mark MUST be null (never leaked to student)
     const ct2 = cs301!.components.find((c) => c.componentId === cs301DraftCompId);
     expect(ct2?.mark).toBeNull();
 
