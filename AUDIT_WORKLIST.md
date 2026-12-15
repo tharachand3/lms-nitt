@@ -48,6 +48,17 @@ The original requested items below are retained for traceability. They describe 
 - Final verification: server typecheck passed, all 44 integration tests across seven suites passed on a freshly seeded schema, and the client production build passed with a 371 kB largest chunk. The production bundle was checked for the demo password.
 - Headless Chrome acceptance covered dashboard sign-in, dark mode and timetable print rendering for Student, Faculty, HoD, Dean and Admin, plus a Ph.D. scholar. Compose configuration was validated with the standalone Compose CLI. Production container startup and a hosted CI run remain unverified.
 
+### 2025 curriculum and Ph.D. LMS regression review
+
+- [x] Verified 10 undergraduate and Architecture programmes, five supporting departments, 1,186 imported courses, 1,306 curriculum entries and the five demo offerings. Two consecutive seeds preserved counts and relationships.
+- [x] Verified coursework visibility, committee access, confidential drafts, publication and concurrent NPTEL limits. See [development log](DEVELOPMENT_LOG.md) for the nine-suite run.
+
+Pending institutional confirmation
+
+- [ ] Confirm the admission classification and funding mode for the demo scholar.
+- [ ] Confirm which courses and credits qualify for doctoral coursework and how validated grades and admission route determine CGPA eligibility.
+- [ ] Confirm whether an HoD joining a committee through self-appointment needs Dean approval.
+
 ## Original checklist
 
 ## PART 1 — Full Codebase Technical Audit Findings

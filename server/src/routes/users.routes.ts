@@ -212,10 +212,7 @@ router.get(
   async (req: Request, res: Response, next) => {
     try {
       const { page, limit, skip, search } = parsePagination(req);
-      const roleFilter =
-        typeof req.query.role === 'string' && req.query.role
-          ? (req.query.role as RoleCode)
-          : undefined;
+      const roleFilter = z.nativeEnum(RoleCode).optional().parse(req.query.role);
       const isActiveParam =
         typeof req.query.isActive === 'string' ? req.query.isActive : undefined;
 
@@ -754,29 +751,29 @@ async function handleRevokeRole(req: Request, res: Response): Promise<void> {
     ...(paramAssignmentId ? { assignmentId: paramAssignmentId } : {}),
   });
 
-  const existing = parsed.assignmentId
-    ? await prisma.userRoleAssignment.findFirst({
-        where: { id: parsed.assignmentId, userId, isActive: true },
-        include: { role: true },
-      })
-    : await prisma.userRoleAssignment.findFirst({
-        where: {
-          userId,
-          isActive: true,
-          ...(parsed.roleCode ? { role: { code: parsed.roleCode } } : {}),
-          ...(parsed.scopeType ? { scopeType: parsed.scopeType } : {}),
-          ...(parsed.scopeId !== undefined ? { scopeId: parsed.scopeId } : {}),
-        },
-        include: { role: true },
-      });
-
-  if (!existing) {
-    throw new AppError(404, 'ROLE_ASSIGNMENT_NOT_FOUND', 'Active role assignment not found.');
-  }
-
   const revoked = await prisma.$transaction(async (tx) => {
+    const existing = parsed.assignmentId
+      ? await tx.userRoleAssignment.findFirst({
+          where: { id: parsed.assignmentId, userId, isActive: true },
+          include: { role: true },
+        })
+      : await tx.userRoleAssignment.findFirst({
+          where: {
+            userId,
+            isActive: true,
+            ...(parsed.roleCode ? { role: { code: parsed.roleCode } } : {}),
+            ...(parsed.scopeType ? { scopeType: parsed.scopeType } : {}),
+            ...(parsed.scopeId !== undefined ? { scopeId: parsed.scopeId } : {}),
+          },
+          include: { role: true },
+        });
+
+    if (!existing) {
+      throw new AppError(404, 'ROLE_ASSIGNMENT_NOT_FOUND', 'Active role assignment not found.');
+    }
+
     const revoked = await tx.userRoleAssignment.update({
-      where: { id: existing.id },
+      where: { id: existing.id, isActive: true, revokedAt: null },
       data: { isActive: false, revokedAt: new Date() },
       include: { role: { select: { id: true, code: true, name: true } } },
     });
@@ -795,7 +792,7 @@ async function handleRevokeRole(req: Request, res: Response): Promise<void> {
     return revoked;
   });
 
-  sendSuccess(res, { revokedAt: new Date(), assignment: revoked });
+  sendSuccess(res, { revokedAt: revoked.revokedAt, assignment: revoked });
 }
 
 router.delete(

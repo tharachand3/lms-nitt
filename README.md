@@ -11,6 +11,7 @@
    - Time-bound, permission-scoped authority delegations, JWT access + HTTP-only refresh token rotation, and an immutable audit trail (`audit_logs`) for every mutation.
 
 2. **Academic Master Data**
+   - The 2025 catalogue links 1,186 canonical courses to ten undergraduate and Architecture programmes through 1,306 `ProgrammeCurriculumEntry` records. Category, recommended semester and prerequisites belong to the programme entry. Only actual offerings and enrolments determine coursework access.
    - Institute hierarchy management for Departments, Programmes (UG / PG / Ph.D.), Academic Years, Semesters, Courses, Course Offerings, and Student Enrolments.
 
 3. **Learning Materials with Versioning**
@@ -24,7 +25,8 @@
 5. **Assessments, Marks, Corrections & Projects / Ph.D. Viva**
    - Institute assessment policies, weighted course evaluation components, and a strict four-stage marks workflow (`DRAFT` → `LOCKED` → HoD `APPROVED` → Dean `PUBLISHED`).
    - Formal post-publication mark correction requests with HoD endorsement and Dean atomic execution.
-   - B.Tech./M.Tech. project review scheduling, panel grading, and publication alongside Ph.D. **First-Semester Evaluation** and **Comprehensive Viva** milestone tracking restricted to doctoral committee members and the Dean (Academics).
+   - B.Tech./M.Tech. project review scheduling, panel grading, and publication alongside Ph.D. **First-Semester Evaluation** and **Comprehensive Viva** milestone tracking restricted to active members of the scholar’s Doctoral Committee and the Dean (Academics).
+   - The Ph.D. module tracks research profiles, prescribed coursework, NPTEL courses, progress reports and seminars. Delegation alone cannot authorize evaluations or reviews. Scholars see published reviews only.
 
 6. **Administration, Notifications & Reports**
    - Live in-app notification center with unread tracking and deep links across workflow events.
@@ -89,7 +91,7 @@ npm run dev
 - **REST API:** `http://localhost:4000/api/v1`
 
 ### 6. Run Verification Suite
-Run all 7 integration test suites (44 tests covering RBAC isolation, materials, timetabling, marks & corrections, projects/Ph.D. viva, notifications, reports, and settings):
+The ten integration suites contain 70 tests, including curriculum filters, Ph.D. academic access and student records. Run migrations, seed and tests against the same disposable PostgreSQL database or schema. Tests write audit logs, sessions and report history.
 
 ```bash
 npm --prefix server test
@@ -98,10 +100,21 @@ npm --prefix server test
 Additional build and static checks:
 ```bash
 npm --prefix server run typecheck
+npm --prefix server run build
 npm --prefix client run build
 ```
 
 ---
+
+## Director and Registrar demonstrations
+
+After local migration and seed, run `npm --prefix server run prisma:demo-offices`. New office demo accounts use `Nitt@2026` like the other development accounts. Quick sign-in fills both fields. Existing addresses are skipped. Use only with local demo data.
+
+Each office has read-only access to individual student records. Search by name, email, roll number, department, programme or course. Opening a record shows available contact details, enrolments and published assessments, project reviews and doctoral results. Searches, detail views and document requests are audited. This view does not issue or certify transcripts.
+
+Addresses come from `student_addresses`. For approved local integration, only issued documents belong under `server/storage/issued-marksheets/<student-profile-uuid>/semester-<number>.pdf`. This directory is private, mounted read-only in Compose and must be included in any institutional backup plan. No live MIS connection is configured.
+
+Production access defaults to disabled. Keep `STUDENT_RECORDS_ENABLED=false` until each office's rights, data sources and provisioning process are approved. Only a direct institute appointment qualifies. Ordinary account management and delegated permissions cannot grant these roles.
 
 ## Seeded Evaluation Accounts
 

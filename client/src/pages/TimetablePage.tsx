@@ -106,7 +106,7 @@ export function TimetablePage() {
     if (tab === 'requests' && !canRequestChange) setTab('published');
   }, [tab, canSeeDrafts, canRequestChange]);
   const [selectedSemesterId, setFilterSemesterId] = useState<string | null>(null);
-  const [selectedDeptId, setFilterDeptId] = useState<string | null>(null);
+  const [filterDeptId, setFilterDeptId] = useState('');
   const [showSaturday, setShowSaturday] = useState(false);
 
   // Drafts list & active draft editor
@@ -114,14 +114,15 @@ export function TimetablePage() {
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(null);
   const [conflictDrawerOpen, setConflictDrawerOpen] = useState(false);
 
+  const [entryModalOpen, setEntryModalOpen] = useState(false);
   useEffect(() => {
-    if (!conflictDrawerOpen) return;
+    if (!conflictDrawerOpen || entryModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setConflictDrawerOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [conflictDrawerOpen]);
+  }, [conflictDrawerOpen, entryModalOpen]);
 
   // Create draft modal
   const [createDraftOpen, setCreateDraftOpen] = useState(false);
@@ -137,7 +138,6 @@ export function TimetablePage() {
   const [roomCapacity, setRoomCapacity] = useState('60');
 
   // Add / Edit entry modal
-  const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TimetableEntry | null>(null);
   const [entOfferingId, setEntOfferingId] = useState('');
   const [entFacultyId, setEntFacultyId] = useState('');
@@ -172,14 +172,6 @@ export function TimetablePage() {
   });
 
   const filterSemesterId = selectedSemesterId ?? metaQuery.data?.semesters.find(s => s.isActive)?.id ?? '';
-  const shouldDefaultDepartment = isDean || isAdmin;
-  const filterDeptId =
-    selectedDeptId ??
-    (shouldDefaultDepartment
-      ? metaQuery.data?.departments[0]?.id ?? ''
-      : activeAssignment?.scopeType === 'DEPARTMENT'
-        ? activeAssignment.scopeId ?? ''
-        : '');
 
   const publishedQuery = useQuery({
     enabled: !!metaQuery.data,
@@ -441,7 +433,7 @@ export function TimetablePage() {
 
   const openCreateDraftModal = () => {
     setNewDraftSemId(filterSemesterId || activeSemester?.id || meta?.semesters[0]?.id || '');
-    setNewDraftDeptId(filterDeptId || meta?.departments[0]?.id || '');
+    setNewDraftDeptId(filterDeptId || (meta?.departments.length === 1 ? meta.departments[0].id : ''));
     setNewDraftTitle('');
     setCreateDraftOpen(true);
   };
@@ -641,7 +633,7 @@ export function TimetablePage() {
               }}
               className="w-full sm:max-w-60 font-normal"
             >
-              {!shouldDefaultDepartment && <option value="">All Departments</option>}
+              <option value="">All Departments</option>
               {(meta?.departments ?? []).map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.code} — {d.name}
@@ -672,7 +664,7 @@ export function TimetablePage() {
             <div>
               <h2 className="font-sans text-lg font-semibold text-text-primary">Weekly schedule</h2>
               <p className="mt-1 text-xs text-text-secondary">
-                {publishedQuery.data?.technicalSupportOnly ? 'Institute-wide schedule' :
+                {publishedQuery.data?.technicalSupportOnly && !filterDeptId ? 'Institute-wide schedule' :
                   publishedQuery.data && `${publishedQuery.data.entries.length} scheduled ${publishedQuery.data.entries.length === 1 ? 'session' : 'sessions'}`}
               </p>
             </div>
@@ -1271,6 +1263,7 @@ export function TimetablePage() {
                                   variant="ghost"
                                   className="text-[#BE123C]"
                                   onClick={() => deleteEntryMutation.mutate(entry.id)}
+                                  aria-label={`Remove ${entry.courseOffering.course.code} at ${entry.startTime}`}
                                   title="Remove Entry"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -1336,6 +1329,7 @@ export function TimetablePage() {
                   value={newDraftDeptId}
                   onChange={(e) => setNewDraftDeptId(e.target.value)}
                 >
+                  <option value="" disabled>Select a department</option>
                   {(meta?.departments ?? []).map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.code} — {d.name}
@@ -1351,7 +1345,7 @@ export function TimetablePage() {
               <Button
                 type="submit"
                 disabled={createDraftMutation.isPending}
-                className="bg-[#0B1F3A] text-white"
+                className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
               >
                 Create Draft
               </Button>
@@ -1528,7 +1522,7 @@ export function TimetablePage() {
                 <Button
                   type="submit"
                   disabled={saveEntryMutation.isPending}
-                  className="bg-[#0B1F3A] text-white"
+                  className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
                 >
                   {editingEntry ? 'Save Changes' : 'Add Slot'}
                 </Button>
@@ -1552,7 +1546,7 @@ export function TimetablePage() {
             className="space-y-4"
           >
             {workflowModal?.type === 'publish' && (
-              <div className="rounded-md border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
+              <div className="rounded-md border border-blue-200 bg-blue-50/70 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200 p-3 text-xs text-blue-900">
                 Publishing will lock this schedule and send notifications to enrolled students,
                 assigned faculty, and the department Head.
               </div>
@@ -1670,7 +1664,7 @@ export function TimetablePage() {
               <Button
                 type="submit"
                 disabled={createChangeReqMutation.isPending}
-                className="bg-[#0B1F3A] text-white"
+                className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
               >
                 Submit Request
               </Button>
@@ -1726,7 +1720,7 @@ export function TimetablePage() {
               <Button
                 type="submit"
                 disabled={reviewChangeReqMutation.isPending}
-                className="bg-[#0B1F3A] text-white"
+                className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
               >
                 Save Review
               </Button>
@@ -1992,19 +1986,22 @@ function WeeklyScheduleGrid({
                         {cellEntries.map((entry) => {
                           const clashes = conflictMap.get(entry.id) ?? [];
                           const hasClash = clashes.length > 0;
+                          const Cell = editable ? 'button' : 'div';
                           return (
-                            <div
+                            <Cell
                               key={entry.id}
-                              onClick={() => onClickEntry?.(entry)}
+                              type={editable ? 'button' : undefined}
+                              aria-label={editable ? `Edit ${entry.courseOffering.course.code}, ${formatDayName(d)} ${slot.startTime}, ${entry.room.code}. ${clashes.map(formatConflictType).join(', ')}` : undefined}
+                              onClick={editable ? () => onClickEntry?.(entry) : undefined}
                               className={cn(
-                                'rounded-sm border-l-2 px-2.5 py-2 text-sm',
+                                'w-full text-left rounded-sm border-l-2 px-2.5 py-2 text-sm',
                                 editable && 'cursor-pointer hover:shadow-sm',
                                 hasClash
                                   ? 'ring-2 ring-rose-500/70 bg-rose-50/80 border-rose-300 border-l-rose-600 text-rose-950 dark:bg-rose-950/30 dark:border-rose-800 dark:text-rose-100'
                                   : 'border-l-[#b29559] bg-canvas-subtle text-text-primary'
                               )}
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-1">
+                              <span className="flex flex-wrap items-center justify-between gap-1">
                                 <span className="tabular-nums font-semibold text-[12px]">
                                   {entry.courseOffering.course.code}
                                 </span>
@@ -2012,15 +2009,15 @@ function WeeklyScheduleGrid({
                                   <MapPin className="h-2.5 w-2.5" />
                                   {entry.room.code}
                                 </span>
-                              </div>
-                              <div className="mt-1 leading-snug">
+                              </span>
+                              <span className="block mt-1 leading-snug">
                                 {entry.courseOffering.course.title}
-                              </div>
-                              <div className="mt-1 text-xs text-text-secondary">
+                              </span>
+                              <span className="block mt-1 text-xs text-text-secondary">
                                 {entry.faculty.user.fullName}
-                              </div>
+                              </span>
                               {hasClash && (
-                                <div className="mt-1.5 flex flex-wrap gap-1">
+                                <span className="mt-1.5 flex flex-wrap gap-1">
                                   {Array.from(new Set(clashes)).map((ct) => (
                                     <span
                                       key={ct}
@@ -2030,15 +2027,16 @@ function WeeklyScheduleGrid({
                                       {formatConflictType(ct)}
                                     </span>
                                   ))}
-                                </div>
+                                </span>
                               )}
-                            </div>
+                            </Cell>
                           );
                         })}
                       </div>
                     ) : editable ? (
                       <button
                         type="button"
+                        aria-label={`Add class on ${formatDayName(d)} at ${slot.startTime}`}
                         onClick={() =>
                           onClickEmptySlot?.({
                             dayOfWeek: d,
@@ -2047,7 +2045,7 @@ function WeeklyScheduleGrid({
                             slotLabel: slot.label,
                           })
                         }
-                        className="flex h-16 w-full items-center justify-center rounded-lg border border-dashed border-transparent text-[11px] text-transparent hover:border-slate-300 hover:bg-slate-50/80 hover:text-text-muted dark:hover:border-slate-700 dark:hover:bg-canvas-subtle/40 transition-colors"
+                        className="flex h-16 w-full items-center justify-center rounded-lg border border-dashed border-transparent text-[11px] text-transparent hover:border-slate-300 hover:bg-slate-50/80 hover:text-text-muted focus-visible:text-text-primary focus-visible:border-current dark:hover:border-slate-700 dark:hover:bg-canvas-subtle/40 transition-colors"
                       >
                         <Plus className="h-3.5 w-3.5 mr-1" />
                         Add

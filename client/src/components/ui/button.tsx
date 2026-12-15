@@ -9,7 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-[#174650] text-white hover:bg-[#103841] dark:bg-[#38BDF8] dark:text-[#0B1120] dark:hover:bg-[#60A5FA]',
+          'bg-[#0F294A] text-white hover:bg-[#163A66] dark:bg-[#38BDF8] dark:text-[#0B1120] dark:hover:bg-[#60A5FA]',
         secondary:
           'bg-canvas-subtle text-text-primary border border-border hover:bg-slate-200/70 dark:hover:bg-slate-800',
         outline:
@@ -22,7 +22,7 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-9 px-4 py-2',
-        sm: 'h-8 rounded-md px-3 text-xs',
+        sm: 'min-h-9 sm:min-h-8 rounded-md px-3 text-xs',
         lg: 'h-10 rounded-md px-5',
         icon: 'h-9 w-9',
       },

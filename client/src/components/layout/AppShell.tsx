@@ -121,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const items = [
       {
         to: '/',
-        label: 'Dashboard',
+        label: activePerms.has('student_records:read') ? 'Student records' : 'Dashboard',
         icon: LayoutDashboard,
         visible: true,
       },
@@ -196,7 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return items.filter((i) => i.visible);
   }, [activePerms, activeAssignment?.roleCode]);
 
-  const currentBreadcrumb = ROUTE_LABELS[location.pathname] ?? 'Overview';
+  const currentBreadcrumb = location.pathname === '/' && activePerms.has('student_records:read') ? 'Student records' : ROUTE_LABELS[location.pathname] ?? 'Overview';
 
   const handleLogout = async () => {
     await logout();
@@ -226,7 +226,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside id="portal-sidebar"
         className={cn(
           'no-print fixed inset-y-0 left-0 z-40 flex flex-col bg-[#0B1F3A] text-slate-200 border-r border-slate-800/60 transition-all duration-200 lg:sticky lg:top-0 lg:h-screen lg:shrink-0',
-          collapsed ? 'lg:w-[88px]' : 'lg:w-[264px]',
+          collapsed ? 'lg:w-[88px]' : 'lg:w-[248px]',
           mobileOpen ? 'w-[248px] translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
@@ -497,7 +497,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Bell className="h-4 w-4" />
               {unreadCount > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold text-white">
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-700 px-1 text-[10px] font-semibold text-white">
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
               )}
@@ -562,7 +562,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ? '/materials'
                       : n.module === 'TIMETABLE'
                       ? '/timetable'
-                      : n.entityType === 'ProjectReview' || n.entityType === 'PhdEvaluation'
+                      : n.entityType === 'ProjectReview' || n.entityType === 'PhdEvaluation' || n.entityType === 'PhdProgressReview'
                       ? '/projects-phd'
                       : n.module === 'ASSESSMENT'
                       ? '/assessments'
@@ -573,7 +573,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ? BookOpen
                       : n.module === 'TIMETABLE'
                       ? CalendarDays
-                      : n.entityType === 'ProjectReview' || n.entityType === 'PhdEvaluation'
+                      : n.entityType === 'ProjectReview' || n.entityType === 'PhdEvaluation' || n.entityType === 'PhdProgressReview'
                       ? Award
                       : n.module === 'ASSESSMENT'
                       ? ClipboardCheck

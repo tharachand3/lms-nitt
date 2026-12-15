@@ -15,7 +15,7 @@ import {
   Sun,
   UserCircle,
 } from 'lucide-react';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
 import { canAccessAcademics } from '@/lib/utils';
 
@@ -62,7 +62,7 @@ export function CommandPalette({
     const list: CommandItem[] = [
       {
         id: 'nav-dashboard',
-        label: 'Dashboard',
+        label: hasPermission('student_records:read') ? 'Student records' : 'Dashboard',
         section: 'Navigation',
         keywords: 'home overview dashboard',
         icon: <LayoutDashboard className="h-4 w-4" />,
@@ -215,6 +215,7 @@ export function CommandPalette({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-0 overflow-hidden max-w-xl" aria-label="Quick navigation">
+        <DialogTitle className="sr-only">Quick navigation</DialogTitle>
         <div className="flex items-center border-b border-border pl-3.5 pr-14 min-h-14">
           <Search className="mr-2.5 h-4 w-4 text-text-muted shrink-0" />
           <input

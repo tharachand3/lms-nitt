@@ -1,4 +1,4 @@
-export type RoleCode = 'STUDENT' | 'FACULTY' | 'HOD' | 'DEAN_ACADEMICS' | 'ADMIN';
+export type RoleCode = 'DIRECTOR' | 'REGISTRAR' | 'STUDENT' | 'FACULTY' | 'HOD' | 'DEAN_ACADEMICS' | 'ADMIN';
 
 export type ScopeType =
   | 'INSTITUTE'
@@ -146,6 +146,13 @@ export interface Course {
   departmentId: string;
   isActive: boolean;
   department?: { id: string; code: string; name: string };
+  curriculumEntries?: Array<{
+    programme: { id: string; code: string; name: string };
+    curriculumYear: number;
+    category: string;
+    recommendedSemester: number | null;
+    prerequisites: string | null;
+  }>;
   _count?: { offerings: number };
 }
 
@@ -751,6 +758,20 @@ export interface ProjectsListResponse {
 }
 
 export interface PhdScholarItem {
+  phdMode: string | null;
+  researchArea: string | null;
+  researchStage: string | null;
+  provisionalRegDate: string | null;
+  canManageResearch: boolean;
+  courseworkSummary: {
+    requiredCount: number | null;
+    completedCount: number;
+    prescribedCount: number;
+    minimumCgpa: number;
+    cgpaEligible: boolean | null;
+  };
+  prescribedCourses: { id: string; isNptel: boolean; grade: string | null; status: string; course: {code: string; title: string; credits: number} }[];
+  progressReviews: {id:string; semesterLabel:string; reviewType:string; outcome:string; reviewDate:string; topicTitle:string|null; remarks:string|null; isPublished:boolean}[];
   id: string;
   userId: string;
   rollNumber: string;

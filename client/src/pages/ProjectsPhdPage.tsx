@@ -1,14 +1,14 @@
+import { ResearchRecord, ProgressReviews } from './ResearchRecord';
+import { doctoralLabel } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
-  CheckCircle2,
   ClipboardEdit,
   GraduationCap,
   MapPin,
   Plus,
   ShieldAlert,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -85,7 +85,7 @@ export function ProjectsPhdPage() {
   // PhD Committee Management Modal
   const [committeeScholar, setCommitteeScholar] = useState<PhdScholarItem | null>(null);
   const [commFacultyId, setCommFacultyId] = useState('');
-  const [commRole, setCommRole] = useState<'CHAIR' | 'GUIDE' | 'MEMBER'>('MEMBER');
+  const [commRole, setCommRole] = useState('GUIDE');
 
   // Schedule Review Modal
   const [schedProject, setSchedProject] = useState<ProjectItem | null>(null);
@@ -113,7 +113,7 @@ export function ProjectsPhdPage() {
   const [confirmPhdOpen, setConfirmPhdOpen] = useState(false);
 
   useEffect(() => {
-    if (!gradeDrawer && !phdDrawer) return;
+    if (confirmPhdOpen || (!gradeDrawer && !phdDrawer)) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setGradeDrawer(null);
@@ -122,7 +122,7 @@ export function ProjectsPhdPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gradeDrawer, phdDrawer]);
+  }, [gradeDrawer, phdDrawer, confirmPhdOpen]);
 
   const projectsQuery = useQuery({
     queryKey: ['projects-list', activeAssignment?.id],
@@ -157,6 +157,8 @@ export function ProjectsPhdPage() {
   const invalidateAll = () => {
     qc.invalidateQueries({ queryKey: ['projects-list'] });
     qc.invalidateQueries({ queryKey: ['phd-scholars'] });
+    qc.invalidateQueries({ queryKey: ['dashboard-my-phd'] });
+    qc.invalidateQueries({ queryKey: ['dashboard-summary'] });
   };
 
   const onError = (err: unknown) => {
@@ -348,10 +350,13 @@ export function ProjectsPhdPage() {
     setGradePublish(review.status === 'PUBLISHED');
   };
 
+  const finalReview = phdDrawer?.scholar.evaluations.some(e =>
+    e.evaluationType === phdDrawer.evaluationType && e.isPublished && e.outcome === 'REVISED'
+  );
   const openPhdDrawer = (scholar: PhdScholarItem, evaluationType: PhdEvaluationType) => {
     const existing = scholar.evaluations.find((e) => e.evaluationType === evaluationType);
     setPhdDrawer({ scholar, evaluationType });
-    setEvalOutcome(existing?.outcome ?? 'PASS');
+    setEvalOutcome(existing?.isPublished ? 'PASS' : existing?.outcome ?? 'PASS');
     setEvalDate(
       existing?.evaluationDate
         ? existing.evaluationDate.slice(0, 10)
@@ -370,7 +375,7 @@ export function ProjectsPhdPage() {
             Projects &amp; Ph.D.
           </h1>
           <p className="text-sm text-text-secondary mt-0.5">
-            Project reviews, first-semester evaluations, and comprehensive viva records.
+            {isPhdScholar ? 'Research profile, coursework, committee and academic reviews.' : 'Project reviews, doctoral coursework and academic milestones.'}
           </p>
         </div>
 
@@ -620,7 +625,7 @@ export function ProjectsPhdPage() {
                         </span>
                         {!isStudentOnly && !scholar.canRecordEvaluation && (
                           <span className="rounded-full bg-slate-100 dark:bg-canvas-subtle px-2.5 py-0.5 text-[11px] text-text-muted">
-                            Department oversight (read-only)
+                            Committee evaluation restricted
                           </span>
                         )}
                       </div>
@@ -628,22 +633,15 @@ export function ProjectsPhdPage() {
                         <GraduationCap className="h-5 w-5 text-[#0F294A] dark:text-[#38BDF8]" />
                         {scholar.user.fullName}
                       </h2>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {scholar.committees.map((c) => (
-                          <span
-                            key={c.id}
-                            className={cn(
-                              'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                              c.committeeRole === 'CHAIR' || c.committeeRole === 'GUIDE'
-                                ? 'bg-[#0F294A]/10 text-[#0F294A] border-[#0F294A]/20 dark:bg-[#38BDF8]/15 dark:text-[#38BDF8] dark:border-[#38BDF8]/30'
-                                : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
-                            )}
-                          >
-                            <UserCheck className="h-3 w-3" />
-                            {c.committeeRole}: {c.faculty.user.fullName}
-                          </span>
+                      <h3 className="pt-2 text-sm font-semibold">Doctoral committee</h3>
+                      <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+                        {scholar.committees.map(c => (
+                          <div key={c.id}>
+                            <dt className="text-xs text-text-muted">{doctoralLabel(c.committeeRole)}</dt>
+                            <dd>{c.faculty.user.fullName}</dd>
+                          </div>
                         ))}
-                      </div>
+                      </dl>
                     </div>
                     {canManageProjectsOrCommittees && (
                       <Button
@@ -652,7 +650,7 @@ export function ProjectsPhdPage() {
                         onClick={() => {
                           setCommitteeScholar(scholar);
                           setCommFacultyId(projMetaQuery.data?.faculty[0]?.id ?? '');
-                          setCommRole('MEMBER');
+                          setCommRole('GUIDE');
                         }}
                       >
                         Manage Committee
@@ -660,39 +658,21 @@ export function ProjectsPhdPage() {
                     )}
                   </div>
 
-                  {/* Visual 3-Stage Doctoral Progress Track */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {/* Stage 1: Enrolled */}
-                    <div className="rounded-md border border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20 p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                          1. Enrolled
-                        </span>
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      </div>
-                      <div className="text-xs text-emerald-800 dark:text-emerald-300">
-                        {scholar.programme.name}
-                      </div>
-                      <div className="tabular-nums text-[11px] text-emerald-700 dark:text-emerald-400">
-                        Semester {scholar.currentSemester} · Active Scholar
-                      </div>
-                    </div>
-
-                    {/* Stage 2 & 3: FIRST_SEMESTER & COMPREHENSIVE_VIVA */}
+                  <ResearchRecord scholar={scholar} />
+                  <h3 className="text-base font-semibold">Academic milestones</h3>
+                  <div className="grid gap-4 lg:grid-cols-2">
                     {(
                       [
                         {
-                          num: 2,
                           type: 'FIRST_SEMESTER' as PhdEvaluationType,
                           record: firstSem,
                         },
                         {
-                          num: 3,
                           type: 'COMPREHENSIVE_VIVA' as PhdEvaluationType,
                           record: viva,
                         },
                       ] as const
-                    ).map(({ num, type, record }) => {
+                    ).map(({ type, record }) => {
                       const outcome = record?.outcome ?? 'PENDING';
                       return (
                         <div
@@ -702,7 +682,7 @@ export function ProjectsPhdPage() {
                           <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-semibold text-text-primary">
-                                {num}. {formatPhdEvalType(type)}
+                                {formatPhdEvalType(type)}
                               </span>
                               <Badge variant={OUTCOME_BADGE[outcome]}>
                                 {formatPhdOutcome(outcome)}
@@ -744,6 +724,7 @@ export function ProjectsPhdPage() {
                       );
                     })}
                   </div>
+                  <ProgressReviews scholar={scholar} />
                 </div>
               );
             })
@@ -867,7 +848,7 @@ export function ProjectsPhdPage() {
                   !projMetaQuery.data?.students.length ||
                   !projMetaQuery.data?.faculty.length
                 }
-                className="bg-[#0B1F3A] text-white"
+                className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
               >
                 Register Project
               </Button>
@@ -952,7 +933,7 @@ export function ProjectsPhdPage() {
               <Button
                 type="submit"
                 disabled={updateProjectMutation.isPending}
-                className="bg-[#0B1F3A] text-white"
+                className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
               >
                 Save Project
               </Button>
@@ -980,7 +961,7 @@ export function ProjectsPhdPage() {
                   className="flex items-center justify-between gap-2 rounded-md border border-border bg-canvas px-3 py-2 text-xs"
                 >
                   <div>
-                    <span className="font-semibold">{c.committeeRole}</span> ·{' '}
+                    <span className="font-semibold">{doctoralLabel(c.committeeRole)}</span> ·{' '}
                     <span>{c.faculty.user.fullName}</span>
                   </div>
                   <Button
@@ -1028,11 +1009,11 @@ export function ProjectsPhdPage() {
                   Role
                   <SelectInput
                     value={commRole}
-                    onChange={(e) => setCommRole(e.target.value as 'CHAIR' | 'GUIDE' | 'MEMBER')}
+                    onChange={(e) => setCommRole(e.target.value)}
                   >
-                    <option value="CHAIR">CHAIR</option>
-                    <option value="GUIDE">GUIDE</option>
-                    <option value="MEMBER">MEMBER</option>
+                    {['CHAIRPERSON','GUIDE','CO_GUIDE','SAME_DEPT_MEMBER','ALLIED_DEPT_MEMBER','EXTERNAL_MEMBER','CHAIR','MEMBER'].map(role =>
+                      <option key={role} value={role}>{role === 'CHAIR' ? 'Chair' : doctoralLabel(role)}</option>
+                    )}
                   </SelectInput>
                 </label>
               </div>
@@ -1043,7 +1024,7 @@ export function ProjectsPhdPage() {
                 <Button
                   type="submit"
                   disabled={assignCommitteeMutation.isPending || !commFacultyId}
-                  className="bg-[#0B1F3A] text-white"
+                  className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
                 >
                   Add / Update Member
                 </Button>
@@ -1099,7 +1080,7 @@ export function ProjectsPhdPage() {
               <Button
                 type="submit"
                 disabled={scheduleReviewMutation.isPending}
-                className="bg-[#0B1F3A] text-white"
+                className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
               >
                 Schedule Review
               </Button>
@@ -1200,7 +1181,7 @@ export function ProjectsPhdPage() {
                 <Button
                   type="submit"
                   disabled={gradeReviewMutation.isPending}
-                  className="bg-[#0B1F3A] text-white"
+                  className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
                 >
                   Save Review Results
                 </Button>
@@ -1260,9 +1241,9 @@ export function ProjectsPhdPage() {
                   onChange={(e) => setEvalOutcome(e.target.value as PhdEvaluationOutcome)}
                 >
                   <option value="PASS">Pass</option>
-                  <option value="REVISED">Revised (Resubmit)</option>
+                  {!finalReview && <option value="REVISED">Revised (Resubmit)</option>}
                   <option value="FAIL">Fail</option>
-                  <option value="PENDING">Pending</option>
+                  {!finalReview && <option value="PENDING">Pending</option>}
                 </SelectInput>
               </div>
 
@@ -1291,6 +1272,7 @@ export function ProjectsPhdPage() {
               <label className="flex items-center gap-2 rounded-lg border border-border bg-canvas p-3 cursor-pointer font-medium">
                 <input
                   type="checkbox"
+                  disabled={finalReview}
                   checked={evalPublish}
                   onChange={(e) => setEvalPublish(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-[#0B1F3A]"
@@ -1304,8 +1286,9 @@ export function ProjectsPhdPage() {
                 </Button>
                 <Button
                   type="button"
+                  disabled={evalPublish && evalOutcome === 'PENDING'}
                   onClick={() => setConfirmPhdOpen(true)}
-                  className="bg-[#0B1F3A] text-white"
+                  className="bg-[#0B1F3A] text-white dark:bg-sky-300 dark:text-slate-950 dark:hover:bg-sky-200"
                 >
                   Record Outcome
                 </Button>

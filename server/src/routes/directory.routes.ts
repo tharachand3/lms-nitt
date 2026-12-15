@@ -110,6 +110,8 @@ router.get(
 router.get(
   '/rooms',
   authenticate,
+  // Rooms are shared institute resources with no department owner.
+  authorizeAny(['timetable:view_published', 'timetable:create_draft', 'timetable:edit_draft']),
   async (req: Request, res: Response, next) => {
     try {
       const { page, limit, skip, search } = parsePagination(req);

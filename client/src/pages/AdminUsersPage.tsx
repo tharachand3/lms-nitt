@@ -32,6 +32,8 @@ import {
 } from '@/types/lms';
 
 const ALLOWED_UI_SCOPES: Record<RoleCode, ScopeType[]> = {
+  DIRECTOR: [],
+  REGISTRAR: [],
   ADMIN: ['INSTITUTE'],
   DEAN_ACADEMICS: ['INSTITUTE'],
   HOD: ['DEPARTMENT'],
@@ -49,6 +51,24 @@ const USER_ROLE_FILTERS: RoleCode[] = [
   'FACULTY',
   'STUDENT',
 ];
+
+function StudentProgrammeOptions({ programmes = [], departmentId }: {
+  programmes?: Programme[];
+  departmentId: string;
+}) {
+  // Keep cross-department options available, but never silently reuse a previous selection.
+  return <>
+    <option value="" disabled>Select programme</option>
+    {['Selected department', 'Other departments'].map((label, index) => {
+      const options = programmes.filter(p => (p.departmentId === departmentId) === (index === 0));
+      return options.length > 0 && (
+        <optgroup key={label} label={label}>
+          {options.map(p => <option key={p.id} value={p.id}>{p.code}</option>)}
+        </optgroup>
+      );
+    })}
+  </>;
+}
 
 export function AdminUsersPage() {
   const { toast } = useToast();
@@ -692,6 +712,7 @@ export function AdminUsersPage() {
                                 </span>
                                 <button
                                   title="Revoke role"
+                                  aria-label={`Revoke ${formatRoleCode(ra.role.code)} for ${u.fullName} (${formatScopeType(ra.scopeType)})`}
                                   className="ml-1 text-text-muted hover:text-[#BE123C]"
                                   onClick={() =>
                                     setConfirmAction({
@@ -731,7 +752,7 @@ export function AdminUsersPage() {
                               setEditPassword('');
                               setEditRollNumber(u.studentProfile?.rollNumber ?? '');
                               setEditStuDeptId(u.studentProfile?.departmentId ?? allDepts?.[0]?.id ?? '');
-                              setEditStuProgId(u.studentProfile?.programmeId ?? allProgrammes?.[0]?.id ?? '');
+                              setEditStuProgId(u.studentProfile?.programmeId ?? '');
                               setEditAdmissionYear(String(u.studentProfile?.admissionYear ?? 2026));
                               setEditSemesterNum(String(u.studentProfile?.currentSemester ?? 1));
                               setEditSection(u.studentProfile?.section ?? 'A');
@@ -807,17 +828,20 @@ export function AdminUsersPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle>Temporary delegations</CardTitle>
-                <Input aria-label="Search delegations" placeholder="Search delegations" value={search}
-                  onChange={e => { setSearch(e.target.value); setPage(1); }} />
-                <CardDescription>
-                  Time-bound granular permissions granted outside baseline role assignments.
-                </CardDescription>
+                <CardDescription>Review who can act on behalf of another user and for how long.</CardDescription>
               </div>
+              <Input className="sm:max-w-56" aria-label="Search delegations" placeholder="Search delegations" value={search}
+                onChange={e => { setSearch(e.target.value); setPage(1); }} />
               <Button
                 size="sm"
                 onClick={() => {
                   setDelegateeId(activeDelegatees[0]?.id ?? '');
                   setDelegScopeId(allDepts?.[0]?.id ?? '');
+                  setDelegatorId('');
+                  setDelegReason('');
+                  setDelegUntil('');
+                  setDelegPerm('timetable:approve');
+                  handleDelegScopeTypeChange('DEPARTMENT');
                   setDelegModalOpen(true);
                 }}
                 disabled={usersLookupQuery.isLoading || usersLookupQuery.isError || activeDelegatees.length === 0}
@@ -862,7 +886,7 @@ export function AdminUsersPage() {
                         </td>
                         <td className="px-5 py-2.5">
                           <div className="tabular-nums text-xs font-semibold text-[#1D4ED8] dark:text-[#93C5FD]">
-                            {d.permissionCode}
+                            {d.permissionCode.replace(/_/g, ' ').replace(':', ' / ')}
                           </div>
                           <div className="text-[11px] text-text-muted">
                             {formatScopeType(d.scopeType)} {d.reason ? `· ${d.reason}` : ''}
@@ -966,7 +990,7 @@ export function AdminUsersPage() {
                   >
                     <div className="max-w-xl">
                       <div className="text-sm font-semibold text-text-primary">
-                        {metaInfo?.label ?? setting.key}
+                        {metaInfo?.label ?? setting.key.replace(/_/g, ' ')}
                       </div>
                       <p className="text-xs text-text-secondary mt-0.5">
                         {metaInfo?.hint ?? setting.description ?? 'Institutional configuration parameter'}
@@ -1059,7 +1083,7 @@ export function AdminUsersPage() {
                 id="new-user-email"
                 type="email"
                 required
-                value={newEmail}
+                aria-label="Institutional email" value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 placeholder="name@nitt.edu"
               />
@@ -1072,7 +1096,7 @@ export function AdminUsersPage() {
                 minLength={8}
                 id="new-user-password"
                 autoComplete="new-password"
-                value={newPassword}
+                aria-label="Password" value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
               />
             </div>
@@ -1335,7 +1359,7 @@ export function AdminUsersPage() {
               <Input
                 id="edit-user-name"
                 required
-                value={editFullName}
+                aria-label="Full name" value={editFullName}
                 onChange={(e) => setEditFullName(e.target.value)}
               />
             </div>
@@ -1345,7 +1369,7 @@ export function AdminUsersPage() {
               </label>
               <Input
                 id="edit-user-phone"
-                value={editPhone}
+                aria-label="Phone number" value={editPhone}
                 onChange={(e) => setEditPhone(e.target.value)}
                 placeholder="+91-431-2503000"
               />
@@ -1358,7 +1382,7 @@ export function AdminUsersPage() {
                 id="edit-user-password"
                 type="password"
                 minLength={8}
-                value={editPassword}
+                aria-label="Password" value={editPassword}
                 onChange={(e) => setEditPassword(e.target.value)}
                 placeholder="Leave blank to keep existing password"
               />
@@ -1370,23 +1394,24 @@ export function AdminUsersPage() {
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <Input
-                    value={editRollNumber}
+                    aria-label="Roll number" value={editRollNumber}
                     onChange={(e) => setEditRollNumber(e.target.value)}
                     placeholder="Roll Number"
                   />
-                  <SelectInput value={editStuDeptId} onChange={(e) => setEditStuDeptId(e.target.value)}>
+                  <SelectInput aria-label="Student department" required value={editStuDeptId} onChange={(e) => {
+                    setEditStuDeptId(e.target.value);
+                    setEditStuProgId('');
+                  }}>
                     {allDepts?.map((d) => (
                       <option key={d.id} value={d.id}>{d.code}</option>
                     ))}
                   </SelectInput>
-                  <SelectInput value={editStuProgId} onChange={(e) => setEditStuProgId(e.target.value)}>
-                    {allProgrammes?.map((p) => (
-                      <option key={p.id} value={p.id}>{p.code}</option>
-                    ))}
+                  <SelectInput aria-label="Student programme" required value={editStuProgId} onChange={(e) => setEditStuProgId(e.target.value)}>
+                    <StudentProgrammeOptions programmes={allProgrammes} departmentId={editStuDeptId} />
                   </SelectInput>
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                    <Input type="number" min={1} max={16} value={editSemesterNum} onChange={(e) => setEditSemesterNum(e.target.value)} placeholder="Sem" />
-                    <Input value={editSection} onChange={(e) => setEditSection(e.target.value)} placeholder="Sec" />
+                    <Input type="number" min={1} max={16} aria-label="Semester" value={editSemesterNum} onChange={(e) => setEditSemesterNum(e.target.value)} placeholder="Sem" />
+                    <Input aria-label="Section" value={editSection} onChange={(e) => setEditSection(e.target.value)} placeholder="Sec" />
                   </div>
                 </div>
               </div>
@@ -1398,16 +1423,16 @@ export function AdminUsersPage() {
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <Input
-                    value={editEmpCode}
+                    aria-label="Employee code" value={editEmpCode}
                     onChange={(e) => setEditEmpCode(e.target.value)}
                     placeholder="Employee Code"
                   />
                   <Input
-                    value={editDesignation}
+                    aria-label="Designation" value={editDesignation}
                     onChange={(e) => setEditDesignation(e.target.value)}
                     placeholder="Designation"
                   />
-                  <SelectInput value={editFacDeptId} onChange={(e) => setEditFacDeptId(e.target.value)}>
+                  <SelectInput aria-label="Faculty department" value={editFacDeptId} onChange={(e) => setEditFacDeptId(e.target.value)}>
                     {allDepts?.map((d) => (
                       <option key={d.id} value={d.id}>{d.code}</option>
                     ))}

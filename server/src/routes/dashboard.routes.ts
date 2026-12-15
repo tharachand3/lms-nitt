@@ -12,7 +12,7 @@ import {
 import { Request, Response, Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { sendSuccess } from '../lib/response.js';
-import { authenticate, getWorkspaceAuthContext } from '../middleware/auth.middleware.js';
+import { activeCommitteeIds, authenticate, getWorkspaceAuthContext } from '../middleware/auth.middleware.js';
 import { resolveCanonicalPermissionCode } from '../rbac/permissions.js';
 import { AuthContext } from '../types/express.d.js';
 
@@ -144,12 +144,12 @@ router.get('/summary', authenticate, async (req: Request, res: Response, next) =
       myPhdCommittees,
       facultyOfferingIds,
     ] = await Promise.all([
-      prisma.department.count({ where: deptFilter }),
-      prisma.programme.count({ where: { isActive: true, ...deptRelFilter } }),
-      prisma.course.count({ where: { isActive: true, ...deptRelFilter } }),
-      prisma.courseOffering.count({
+      perms.has('department:view') ? prisma.department.count({ where: deptFilter }) : undefined,
+      perms.has('department:view') ? prisma.programme.count({ where: { isActive: true, ...deptRelFilter } }) : undefined,
+      perms.has('course:view') ? prisma.course.count({ where: { isActive: true, ...deptRelFilter } }) : undefined,
+      perms.has('course:view') ? prisma.courseOffering.count({
         where: !instituteWideAcademic && hodDeptArray.length > 0 ? { course: { departmentId: { in: hodDeptArray } } } : {},
-      }),
+      }) : undefined,
       prisma.academicYear.findFirst({ where: { isCurrent: true } }),
       perms.has('user:view') ? prisma.user.count({ where: { isActive: true } }) : Promise.resolve(null),
       perms.has('delegation:view')
@@ -202,7 +202,7 @@ router.get('/summary', authenticate, async (req: Request, res: Response, next) =
         : Promise.resolve([]),
       facultyProf
         ? prisma.phdScholarCommittee.findMany({
-            where: { facultyId: facultyProf.id },
+            where: { facultyId: facultyProf.id, studentId: { in: activeCommitteeIds(auth) } },
             include: {
               student: {
                 include: {
@@ -303,6 +303,7 @@ router.get('/summary', authenticate, async (req: Request, res: Response, next) =
         }
         if (facultyProf && hasRole(auth, RoleCode.FACULTY)) {
           phdOrClauses.push({
+            id: { in: activeCommitteeIds(auth) },
             phdCommittees: { some: { facultyId: facultyProf.id } },
           });
         }
@@ -445,6 +446,19 @@ router.get('/summary', authenticate, async (req: Request, res: Response, next) =
       };
     }
 
+    const doctoralSummary = !isAdminOnly && studentProf && hasRole(auth, RoleCode.STUDENT)
+      ? await prisma.studentProfile.findFirst({
+          where: { id: studentProf.id, programme: { level: ProgrammeLevel.PHD } },
+          select: {
+            researchStage: true,
+            _count: { select: {
+              prescribedCourses: true,
+              progressReviews: { where: { isPublished: true } },
+            } },
+          },
+        })
+      : null;
+
     let studentSummary: {
       enrolledCoursesCount: number;
       availableMaterialsCount: number;
@@ -504,10 +518,8 @@ router.get('/summary', authenticate, async (req: Request, res: Response, next) =
         todayDayOfWeek: todayDayNum,
       },
       counts: {
-        departments: departmentsCount,
-        programmes: programmesCount,
-        courses: coursesCount,
-        courseOfferings: offeringsCount,
+        ...(perms.has('department:view') && { departments: departmentsCount, programmes: programmesCount }),
+        ...(perms.has('course:view') && { courses: coursesCount, courseOfferings: offeringsCount }),
         activeUsers: usersCount,
         activeDelegations: activeDelegationsCount,
         activeCorrectionRequests,
@@ -518,6 +530,7 @@ router.get('/summary', authenticate, async (req: Request, res: Response, next) =
       },
       timetableGovernance,
       facultySummary,
+      doctoralSummary,
       studentSummary,
       systemSummary,
       todaysSchedule,

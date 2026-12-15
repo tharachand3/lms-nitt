@@ -5,6 +5,8 @@ import { AppError } from '../middleware/error.middleware.js';
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
 export const ALLOWED_ROLE_SCOPES: Record<RoleCode, readonly ScopeType[]> = {
+  DIRECTOR: [],
+  REGISTRAR: [],
   ADMIN: [ScopeType.INSTITUTE],
   DEAN_ACADEMICS: [ScopeType.INSTITUTE],
   HOD: [ScopeType.DEPARTMENT],

@@ -64,7 +64,7 @@ router.get(
 
       const hasSystem = getAuthorizedDepartments(auth, 'audit:view_system') === 'INSTITUTE';
       const academicScope = getAuthorizedDepartments(auth, 'audit:view_academic');
-      const hasAcademic = academicScope === 'INSTITUTE';
+      const hasAcademic = academicScope === 'INSTITUTE' || academicScope.length > 0;
       const hasDepartment = auth.permissionSet.has('audit:view_department');
       const personalOnly = !hasSystem && !hasAcademic && !hasDepartment;
       const hasOwn = auth.permissionSet.has('audit:view_own');
@@ -189,11 +189,18 @@ router.get(
       ]);
 
       const visibleItems = items.map((item) => {
+        // Keep historical draft remarks and outcomes inside the committee workflow.
+        if (item.entityType === 'PhdEvaluation' || item.entityType === 'PhdProgressReview') {
+          return {
+            ...item, oldValue: null, newValue: null,
+            ...(personalOnly && { ipAddress: null, userAgent: null, entityId: null }),
+          };
+        }
         if (personalOnly) return { ...item, ipAddress: null, userAgent: null, entityId: null };
         if (!hasSystem || !REDACTED_ACADEMIC_MODULES.has(item.module)) return item;
         const departmentAccess = hasDepartment && (authorizedDeptScope === 'INSTITUTE' ||
           (item.departmentId !== null && authorizedDeptScope.includes(item.departmentId)));
-        if (hasAcademic || (item.departmentId && academicScope.includes(item.departmentId)) || departmentAccess || (hasOwn && item.actorId === auth.user.id)) return item;
+        if (academicScope === 'INSTITUTE' || (item.departmentId && academicScope.includes(item.departmentId)) || departmentAccess || (hasOwn && item.actorId === auth.user.id)) return item;
         return { ...item, oldValue: null, newValue: null };
       });
       sendSuccess(res, visibleItems, 200, buildPaginationMeta(page, limit, total));

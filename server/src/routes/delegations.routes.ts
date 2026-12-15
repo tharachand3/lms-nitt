@@ -3,16 +3,14 @@ import { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { buildPaginationMeta, parsePagination, sendSuccess } from '../lib/response.js';
-import { authenticate, authorize, findAuthorizationMatch, loadAuthContext, getAuthorizedDepartments } from '../middleware/auth.middleware.js';
+import { restrictedPermissions, authenticate, authorize, findAuthorizationMatch, loadAuthContext, getAuthorizedDepartments } from '../middleware/auth.middleware.js';
 import { AppError } from '../middleware/error.middleware.js';
 import { resolveCanonicalPermissionCode } from '../rbac/permissions.js';
 import { auditLog } from '../services/audit.service.js';
 
 const router = Router();
 
-const restrictedPermissions = new Set([
-  'role:assign', 'role:revoke', 'delegation:manage', 'user:delete', 'settings:manage', 'marks:execute_correction',
-]);
+
 
 async function targetDepartment(type: ScopeType, id: string | null | undefined) {
   if (type === ScopeType.INSTITUTE) {
